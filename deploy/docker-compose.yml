@@ -8,7 +8,7 @@ services:
     image: ghcr.io/derbyhong/typec-server:0.1.0
     restart: unless-stopped
     ports:
-      - "8080:8000"   # 左邊的 8080 是 NAS 的連接埠，學生端和後台都連這個
+      - "8080:8000"   # 左邊的 8080 是 NAS 的連接埠（被占用就改成別的，例如 8090），學生端和後台都連這個；右邊 8000 不要動
     volumes:
       - /volume1/docker/typec-data:/data   # 資料庫放這裡，刪掉專案資料也不會不見
     environment:
