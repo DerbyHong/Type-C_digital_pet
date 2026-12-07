@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld("typec", {
     return r.data;
   },
   on: (channel, fn) => {
-    if (!["state", "pet:say", "pet:mood", "pet:live"].includes(channel)) return;
+    if (!["state", "pet:say", "pet:mood", "pet:live", "pet:act"].includes(channel)) return;
     ipcRenderer.on(channel, (_e, data) => fn(data));
   },
 });

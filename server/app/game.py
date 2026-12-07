@@ -65,11 +65,24 @@ def pet_info(pet) -> dict | None:
     }
 
 
-def text_units(language: str, content: str) -> int:
-    """一篇文章總共有幾個「單位」：中文算字（不含標點與空白），英文算單字。"""
+# 注音輸入模式也要練的標點（微軟注音按住 Shift 輸入），要和學生端 PUNCT_KEYS 一致
+ZHUYIN_PUNCT = "，。？！："
+
+
+def text_units(language: str, content: str, mode: str = "text") -> int:
+    """一篇文章總共有幾個「單位」：中文算字（不含標點與空白），英文算單字。
+    注音輸入模式的標點也算（每打對一個也有經驗值）。"""
     if language == "en":
         return len(content.split())
-    return sum(1 for ch in content if is_cjk(ch))
+    n = sum(1 for ch in content if is_cjk(ch))
+    if mode == "zhuyin":
+        n += sum(1 for ch in content if ch in ZHUYIN_PUNCT)
+    return n
+
+
+def completion_bonus(mode: str, total_units: int) -> int:
+    """注音輸入模式整篇打完，依文章長度給額外經驗值（約一半）。"""
+    return -(-total_units // 2) if mode == "zhuyin" else 0
 
 
 def is_cjk(ch: str) -> bool:

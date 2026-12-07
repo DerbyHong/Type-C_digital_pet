@@ -39,6 +39,11 @@ def test_student_flow(client, admin):
 
     body2 = dict(body, client_id="zhuyin001", mode="zhuyin", minutes=[{"correct": 18, "keys": 60}])
     assert client.post("/api/practice", json=body2, headers=s).json()["xp_awarded"] == 18
+    # 注音模式整篇打完（靜夜思 20 字＋4 個標點＝24），加長度獎勵 12
+    done = dict(body, client_id="zhuyin002", mode="zhuyin", correct_units=22, wrong_units=2, completed=True,
+                minutes=[{"correct": 22, "keys": 80}])
+    r = client.post("/api/practice", json=done, headers=s).json()
+    assert (r["xp_awarded"], r["bonus_xp"]) == (34, 12)
 
     bad = dict(body, client_id="bad00001", mode="letter")
     assert client.post("/api/practice", json=bad, headers=s).status_code == 400
@@ -129,3 +134,17 @@ def test_backup_on_upgrade(client, admin):
     made = backup.backup_on_upgrade()
     assert made and made.exists() and "v0.0.1-before" in made.name
     assert backup.backup_on_upgrade() is None  # 同一版本不會重複備份
+
+
+def test_excel_templates_round_trip(client, admin):
+    r = client.get("/api/admin/texts/template", headers=admin)
+    assert r.status_code == 200 and r.content[:2] == b"PK"
+    res = client.post("/api/admin/texts/import", headers=admin,
+                      files={"file": ("t.xlsx", io.BytesIO(r.content), "application/octet-stream")}).json()
+    assert res == {"created": 2, "errors": []}
+    r = client.get("/api/admin/users/template", headers=admin)
+    res = client.post("/api/admin/users/import", headers=admin,
+                      files={"file": ("u.xlsx", io.BytesIO(r.content), "application/octet-stream")}).json()
+    assert res["created"] == 3 and not res["errors"]
+    _, d = login(client, "t301", "t301")
+    assert d["user"]["teacher_classes"] == ["301", "302"]

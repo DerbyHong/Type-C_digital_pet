@@ -98,11 +98,26 @@ function createMainWindow() {
   mainWin.on("closed", () => { mainWin = null; });
 }
 
+// 寵物視窗的版面：寬 220、高 300；寵物本身在視窗裡 x 46～174、y 80～230，上下各留空間給對話框
+const PET = { W: 220, H: 300, left: 46, right: 174, top: 80, bottom: 230 };
+
+/** 把寵物視窗放到 (x, y)，限制在螢幕範圍內：寵物本身可以碰到螢幕的上下左右邊緣。 */
+function placePet(x, y) {
+  const center = { x: Math.round(x + (PET.left + PET.right) / 2), y: Math.round(y + (PET.top + PET.bottom) / 2) };
+  const b = screen.getDisplayNearestPoint(center).bounds;
+  const minX = b.x - PET.left, maxX = b.x + b.width - PET.right;
+  const minY = b.y - PET.top, maxY = b.y + b.height - PET.bottom;
+  const nx = Math.round(Math.min(Math.max(minX, x), maxX));
+  const ny = Math.round(Math.min(Math.max(minY, y), maxY));
+  petWin.setBounds({ x: nx, y: ny, width: PET.W, height: PET.H });
+  // 寵物太靠近螢幕上緣時，對話框改放在寵物下面
+  return { x: nx, minX, maxX, bubbleBelow: ny < b.y - 20 };
+}
+
 function createPetWindow() {
   const area = screen.getPrimaryDisplay().workArea;
-  const W = 220, H = 210;
   petWin = new BrowserWindow({
-    width: W, height: H, x: area.x + area.width - W - 40, y: area.y + area.height - H,
+    width: PET.W, height: PET.H, x: area.x + area.width - PET.W - 40, y: area.y + area.height - PET.bottom,
     transparent: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true,
     hasShadow: false, focusable: false, show: false, backgroundColor: "#00000000",
     webPreferences: { preload: path.join(__dirname, "preload.js") },
@@ -116,6 +131,7 @@ function createPetWindow() {
 
 function showMain() {
   if (!mainWin) createMainWindow();
+  if (mainWin.isMinimized()) mainWin.restore();
   mainWin.show(); mainWin.focus();
 }
 
@@ -125,15 +141,20 @@ function broadcast() {
 }
 function say(text, mood) { if (petWin && !petWin.isDestroyed()) petWin.webContents.send("pet:say", { text, mood }); }
 
-function createTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(ASSETS, "icon.png")).resize({ width: 16, height: 16 }));
-  tray.setToolTip("Type-C 打字寵物");
-  const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
+// 工作列圖示和寵物右鍵共用的選單項目
+function trayItems() {
+  return [
     { label: "打開練習視窗", click: showMain },
     { label: "登出", enabled: !!session, click: logout },
     { type: "separator" },
     { label: "結束程式", click: () => { quitting = true; app.quit(); } },
-  ]));
+  ];
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(ASSETS, "icon.png")).resize({ width: 16, height: 16 }));
+  tray.setToolTip("Type-C 打字寵物");
+  const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate(trayItems()));
   rebuild();
   tray.on("click", showMain);
   tray.rebuild = rebuild;
@@ -204,22 +225,28 @@ const handlers = {
   "pet-live": (xp) => { if (petWin) petWin.webContents.send("pet:live", xp); },
   "pet-mood": (mood) => { if (petWin) petWin.webContents.send("pet:mood", mood); },
   "show-main": () => showMain(),
+  // 左鍵點寵物：練習視窗開著（而且在最前面）就收起來，否則打開
+  "toggle-main": () => {
+    if (mainWin && mainWin.isVisible() && !mainWin.isMinimized() && mainWin.isFocused()) { mainWin.hide(); return false; }
+    showMain();
+    return true;
+  },
+  "pet-menu": ({ sleeping }) => {
+    if (!petWin) return;
+    const act = (a) => () => petWin.webContents.send("pet:act", a);
+    Menu.buildFromTemplate([
+      { label: "摸摸牠", click: act("pet") },
+      { label: "餵牠吃點心", click: act("feed") },
+      sleeping ? { label: "叫醒牠", click: act("wake") } : { label: "讓牠睡一下", click: act("sleep") },
+      { type: "separator" },
+      ...trayItems(),
+    ]).popup({ window: petWin });
+  },
   "pet-mouse": (inside) => { if (petWin) petWin.setIgnoreMouseEvents(!inside, { forward: true }); },
   "pet-move-by": ({ dx, dy }) => {
     if (!petWin) return;
     const [x, y] = petWin.getPosition();
-    const b = screen.getDisplayNearestPoint({ x, y }).workArea;
-    const [w, h] = petWin.getSize();
-    const nx = Math.min(Math.max(b.x - w / 2, x + dx), b.x + b.width - w / 2);
-    const ny = Math.min(Math.max(b.y, y + dy), b.y + b.height - h);
-    petWin.setPosition(Math.round(nx), Math.round(ny));
-    return { x: nx, minX: b.x, maxX: b.x + b.width - w };
-  },
-  "pet-bounds": () => {
-    if (!petWin) return null;
-    const [x] = petWin.getPosition();
-    const b = screen.getDisplayNearestPoint({ x, y: 0 }).workArea;
-    return { x, minX: b.x, maxX: b.x + b.width - petWin.getSize()[0] };
+    return placePet(x + dx, y + dy);
   },
 };
 for (const [name, fn] of Object.entries(handlers)) {

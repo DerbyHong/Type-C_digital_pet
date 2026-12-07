@@ -8,15 +8,19 @@ test("注音拆鍵：一聲補空白、輕聲", () => {
   assert.deepStrictEqual(T.zhuyinToKeys("˙ㄗ").map((k) => k.code), ["KeyY", "Digit7"]);
 });
 
-test("注音輸入模式：按錯過的字算錯字，標點自動跳過", () => {
-  const d = new T.ZhuyinDrill("床，光", ["ㄔㄨㄤˊ", "", "ㄍㄨㄤ"]);
-  assert.equal(d.units, 2);
+test("注音輸入模式：按錯過的字算錯字，標點要按 Shift", () => {
+  const d = new T.ZhuyinDrill("床，光「」", ["ㄔㄨㄤˊ", "", "ㄍㄨㄤ", "", ""]);
+  assert.equal(d.units, 3); // 床、，、光（「」不練）
   for (const c of ["KeyT", "KeyJ", "Semicolon", "Digit6"]) d.press(c);
   assert.equal(d.correct, 1);
+  assert.equal(d.press("Comma", false).ok, false); // 沒按 Shift
+  assert.equal(d.press("Comma", true).ok, true);
   assert.equal(d.press("KeyQ").ok, false);
   for (const c of ["KeyE", "KeyJ", "Semicolon", "Space"]) d.press(c);
   assert.equal(d.done, true);
-  assert.deepStrictEqual([d.correct, d.wrong, d.mistakes], [1, 1, ["ㄍ"]]);
+  assert.deepStrictEqual([d.correct, d.wrong, d.mistakes], [1, 2, ["，", "ㄍ"]]);
+  assert.equal(T.completionBonus("zhuyin", 3), 2);
+  assert.equal(T.completionBonus("text", 3), 0);
 });
 
 test("字母輸入模式", () => {

@@ -138,7 +138,7 @@ $("#choose-form").onsubmit = async (e) => {
 // ---------- 首頁 ----------
 $("#logout").onclick = () => api.invoke("logout");
 const MODES = {
-  zh: [{ id: "zhuyin", name: "注音輸入模式", desc: "看注音，一個一個按出注音和聲調。適合剛開始練習（經驗值一半）" },
+  zh: [{ id: "zhuyin", name: "注音輸入模式", desc: "看注音，一個一個按出注音、聲調和標點。每打對一個就有經驗值，打完整篇還有獎勵！" },
     { id: "text", name: "文字輸入模式", desc: "用微軟注音輸入法打出整篇文章。經驗值比較多！" }],
   en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按。適合剛開始練習（經驗值一半）" },
     { id: "text", name: "文字輸入模式", desc: "照著文章打出英文句子。經驗值比較多！" }],
@@ -220,10 +220,11 @@ function keyboardHTML(zhuyin) {
     return `<div class="${cls}" data-code="${code}">${code === "Space" ? (zhuyin ? "空白鍵（一聲）" : "空白鍵") : zhuyin ? `<small>${KEY_LABEL(code)}</small>${sym || ""}` : KEY_LABEL(code)}</div>`;
   }).join("")}</div>`).join("")}</div>`;
 }
-function highlightKey(code, wrongCode) {
+function highlightKey(code, wrongCode, shift = false) {
   $$(".key").forEach((k) => { k.classList.toggle("next", k.dataset.code === code); k.classList.remove("wrong"); });
   if (wrongCode) { const k = $(`.key[data-code="${wrongCode}"]`); if (k) { k.classList.add("wrong"); setTimeout(() => k.classList.remove("wrong"), 300); } }
   const f = T.FINGER[code];
+  if (shift) { $("#finger").textContent = `按住 Shift，再用${T.FINGER_NAMES[f] ?? ""}按「${KEY_LABEL(code)}」鍵`; return; }
   const sym = current && current.mode === "zhuyin" && code !== "Space" ? `${T.KEY_TO_SYMBOL[code]}（${KEY_LABEL(code)} 鍵）` : code === "Space" ? "空白鍵" : `「${KEY_LABEL(code)}」鍵`;
   $("#finger").textContent = code ? `用${T.FINGER_NAMES[f] ?? ""}按 ${sym}` : "";
 }
@@ -259,6 +260,13 @@ function updateCounters() {
   $("#p-correct").textContent = current.correct;
   $("#p-wrong").textContent = current.wrong;
   $("#p-left").textContent = Math.max(0, current.units - current.correct - current.wrong);
+  // 每打對一個字，經驗值就馬上增加（整篇打完還有額外獎勵）
+  const xp = T.xpFor(current.mode, current.correct);
+  const el = $("#p-xp");
+  if (el.textContent !== `+${xp}`) {
+    el.textContent = `+${xp}`;
+    el.parentElement.classList.remove("bump"); void el.offsetWidth; el.parentElement.classList.add("bump");
+  }
 }
 function warn(msg) {
   if (!msg) return;
@@ -288,8 +296,10 @@ function drawZhuyin(wrongCode) {
   if (d.done) return;
   const it = d.current;
   $("#big-char").textContent = it.char;
-  $("#keys-need").innerHTML = it.keys.map((k, i) => `<span class="${i < d.keyPos ? "done" : i === d.keyPos ? "next" : ""}">${k.symbol === " " ? "␣" : esc(k.symbol)}</span>`).join("");
-  highlightKey(d.expected.code, wrongCode);
+  $("#keys-need").innerHTML = it.punct
+    ? `<span class="next" style="width:auto;padding:0 12px;font-size:22px">Shift ＋ ${esc(KEY_LABEL(it.keys[0].code))}</span>`
+    : it.keys.map((k, i) => `<span class="${i < d.keyPos ? "done" : i === d.keyPos ? "next" : ""}">${k.symbol === " " ? "␣" : esc(k.symbol)}</span>`).join("");
+  highlightKey(d.expected.code, wrongCode, d.expected.shift);
 }
 
 // 字母輸入模式
@@ -319,7 +329,7 @@ document.addEventListener("keydown", (e) => {
   let r;
   if (current.mode === "zhuyin") {
     if (e.code === "Space" || T.KEY_TO_SYMBOL[e.code]) e.preventDefault();
-    r = d.press(e.code);
+    r = d.press(e.code, e.shiftKey);
   } else {
     if (e.key.length !== 1) return;
     e.preventDefault();
@@ -335,7 +345,7 @@ document.addEventListener("keydown", (e) => {
   const wrongCode = r.ok ? null : e.code;
   current.mode === "zhuyin" ? drawZhuyin(wrongCode) : drawLetter(wrongCode);
   updateCounters();
-  if (d.done) finishPractice();
+  if (d.done) { current.completed = true; finishPractice(); }
 });
 
 // 文字輸入模式（中文用微軟注音、英文直接打）
@@ -378,7 +388,7 @@ function setupText(body) {
     const next = r.marks.indexOf(null);
     if (next >= 0 && els[next]) els[next].classList.add("cur");
     updateCounters();
-    if (r.complete) finishPractice();
+    if (r.complete) { current.completed = true; finishPractice(); }
   }
 }
 
@@ -397,7 +407,7 @@ async function finishPractice() {
   const payload = {
     text_id: c.text.id, mode: c.mode, started_at: c.started.toISOString(), duration_sec: Math.round(duration),
     correct_units: c.correct, wrong_units: c.wrong, total_keys: c.keys, minutes: c.tracker.minutes,
-    mistakes: c.mistakes.slice(0, 200), paste_blocked: c.pasteBlocked,
+    mistakes: c.mistakes.slice(0, 200), paste_blocked: c.pasteBlocked, completed: !!c.completed,
   };
   const before = state.user.pet;
   let res;
@@ -426,11 +436,13 @@ function showResult(c, duration, res, before) {
   $("#r-wrong").textContent = c.wrong;
   $("#r-time").textContent = `${Math.floor(duration / 60)} 分 ${Math.round(duration % 60)} 秒`;
   let xp, note = "";
-  if (res.offline) { xp = `+${T.xpFor(c.mode, c.correct)}?`; note = "現在連不上學校伺服器，紀錄已經先存在這台電腦，網路恢復後會自動上傳。"; }
+  if (res.offline) { xp = `+${T.xpFor(c.mode, c.correct) + (c.completed ? T.completionBonus(c.mode, c.units) : 0)}?`; note = "現在連不上學校伺服器，紀錄已經先存在這台電腦，網路恢復後會自動上傳。"; }
   else if (res.error) { xp = "—"; note = `紀錄上傳失敗：${res.error}`; }
   else {
     xp = `+${res.xp_awarded}`;
-    if (c.mode !== "text") note = "注音／字母輸入模式的經驗值是文字輸入模式的一半。";
+    if (res.bonus_xp) note = `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已算在經驗值裡）。`;
+    else if (c.mode === "zhuyin") note = "每打對一個字或標點就有 1 點經驗值，整篇打完還有額外獎勵喔！";
+    else if (c.mode !== "text") note = "字母輸入模式的經驗值是文字輸入模式的一半。";
     const speed = (res.flag_reasons || []).filter((r) => r.includes("分鐘"));
     if (speed.length) note += ` ⚠️ ${speed.join("；")}，那幾分鐘不算經驗值。`;
     if (c.pasteBlocked) note += ` ✋ 有 ${c.pasteBlocked} 次貼上被擋下來了，要自己打字喔。`;

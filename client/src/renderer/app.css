@@ -63,6 +63,9 @@ header.top #who { flex: 1; }
 /* 練習 */
 #p-time, #p-correct, #p-wrong, #p-left { font-size: 20px; }
 #p-title { flex: 1; font-size: 20px; }
+.xp-live { background: #ffcf4d; color: #3b2a20; border-radius: 12px; padding: 2px 12px; }
+.xp-live.bump { animation: bump .35s; }
+@keyframes bump { 50% { transform: scale(1.25); } }
 .warn-bar { background: #ffe0d6; color: #a33a22; text-align: center; padding: 10px; font-size: 18px; font-weight: bold; }
 #p-body { padding: 20px; max-width: 1100px; margin: 0 auto; }
 .target { background: #fff; border-radius: 16px; padding: 20px 24px; font-size: 32px; line-height: 2.2; letter-spacing: 2px; user-select: none; box-shadow: 0 2px 0 #ead9bf; }
