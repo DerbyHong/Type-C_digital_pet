@@ -3,6 +3,7 @@ import csv
 import io
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -296,3 +297,77 @@ def import_texts(file: UploadFile = File(...), me: User = Depends(admin_user), d
         created += 1
     db.commit()
     return {"created": created, "errors": errors}
+
+
+# ---------- Excel 範本 ----------
+
+def _xlsx(filename: str, header: list[str], examples: list[list], notes: list[str], widths: list[int]) -> Response:
+    from urllib.parse import quote
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "填這裡"
+    ws.append(header)
+    for row in examples:
+        ws.append(row)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = PatternFill("solid", fgColor="FFE9A8")
+    for i, w in enumerate(widths):
+        ws.column_dimensions[chr(65 + i)].width = w
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            cell.number_format = "@"  # 用文字格式，學號開頭的 0 才不會不見
+    ws.freeze_panes = "A2"
+    help_ws = wb.create_sheet("說明")
+    help_ws.column_dimensions["A"].width = 100
+    for line in notes:
+        help_ws.append([line])
+    help_ws["A1"].font = Font(bold=True, size=14)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+@router.get("/texts/template")
+def text_template(_: User = Depends(admin_user)):
+    return _xlsx(
+        "Type-C文章匯入範本.xlsx",
+        ["標題", "作者", "來源", "授權說明", "語言", "年級", "內容"],
+        [["靜夜思", "李白", "唐詩", "公版", "中文", "3-6", "床前明月光，疑是地上霜。舉頭望明月，低頭思故鄉。"],
+         ["Twinkle, Twinkle, Little Star", "Jane Taylor", "英文童謠", "公版", "英文", "3-6",
+          "Twinkle, twinkle, little star, how I wonder what you are!"]],
+        ["文章匯入說明",
+         "1. 在「填這裡」工作表，一列填一篇文章。第一列的欄位名稱不要改。範例的兩列可以刪掉，或直接改成你的文章。",
+         "2. 語言：填「中文」或「英文」。",
+         "3. 年級：適用年級的範圍，例如 3-4；只有一個年級就填 5。",
+         "4. 內容：中文請用全形標點（，。？！：），英文請用半形標點。",
+         "5. 來源、授權說明可以空白，但建議寫清楚，方便日後確認版權。",
+         "6. 匯入後文章是「未上架」。中文文章會自動標注音，請到「題庫管理」打開文章，檢查破音字後再按「上架」。",
+         "7. 存檔時選 Excel 活頁簿（.xlsx）就可以直接上傳。"],
+        [24, 14, 16, 14, 8, 8, 70],
+    )
+
+
+@router.get("/users/template")
+def user_template(_: User = Depends(admin_user)):
+    return _xlsx(
+        "Type-C帳號匯入範本.xlsx",
+        ["學號", "姓名", "班級", "身分", "負責班級"],
+        [["110001", "王小明", "301", "學生", ""], ["110002", "李小華", "301", "學生", ""],
+         ["t301", "陳老師", "", "老師", "301,302"]],
+        ["帳號匯入說明",
+         "1. 在「填這裡」工作表，一列一個帳號。第一列的欄位名稱不要改。範例的三列可以刪掉，或直接改成你的資料。",
+         "2. 學號：學生的帳號。老師的帳號可以自己取，例如 t301。",
+         "3. 班級：學生所在的班級，例如 301。",
+         "4. 身分：學生、老師或管理者。空白就當作學生。",
+         "5. 負責班級：只有老師要填，多個班級用逗號分開，例如 301,302。老師只看得到這些班級。",
+         "6. 新帳號的預設密碼就是學號（老師就是帳號），第一次登入會要求改密碼。",
+         "7. 已經存在的學號會更新姓名和班級，升年級時重新匯入即可，寵物和紀錄都會保留。"],
+        [14, 12, 10, 10, 16],
+    )

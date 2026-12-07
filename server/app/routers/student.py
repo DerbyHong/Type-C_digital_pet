@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import HATCH_XP, SPECIES, VALID_MODES, pet_info, score, text_units
+from ..game import HATCH_XP, SPECIES, VALID_MODES, completion_bonus, pet_info, score, text_units
 from ..models import Pet, PracticeSession, Text_, User, to_utc_naive
 from ..security import ready_user
 
@@ -18,6 +18,7 @@ def text_payload(t: Text_) -> dict:
         "id": t.id, "title": t.title, "author": t.author, "language": t.language,
         "grade_min": t.grade_min, "grade_max": t.grade_max, "content": t.content,
         "zhuyin": t.zhuyin, "units": text_units(t.language, t.content),
+        "zhuyin_units": text_units(t.language, t.content, "zhuyin") if t.language == "zh" else None,
     }
 
 
@@ -76,6 +77,7 @@ class PracticeIn(BaseModel):
     minutes: list[MinuteIn] = Field(default_factory=list, max_length=600)
     mistakes: list[str] = Field(default_factory=list, max_length=500)
     paste_blocked: int = Field(default=0, ge=0)
+    completed: bool = False  # 整篇打完
 
 
 @router.post("/practice")
@@ -95,16 +97,20 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     if not user.pet:
         raise HTTPException(400, "請先選一隻寵物")
 
+    units = text_units(text.language, text.content, body.mode)
     xp, valid, flagged, reasons = score(text.language, body.mode, body.correct_units,
-                                        [m.model_dump() for m in body.minutes],
-                                        text_units(text.language, text.content))
+                                        [m.model_dump() for m in body.minutes], units)
+    bonus = 0
+    if body.completed and body.correct_units + body.wrong_units >= units and not flagged:
+        bonus = completion_bonus(body.mode, units)
+    xp += bonus
     if body.paste_blocked:
         reasons.append(f"擋下 {body.paste_blocked} 次貼上")
 
     session = PracticeSession(
         client_id=body.client_id, user_id=user.id, text_id=text.id, text_title=text.title,
         language=text.language, mode=body.mode, started_at=to_utc_naive(body.started_at),
-        duration_sec=body.duration_sec, correct_units=min(body.correct_units, text_units(text.language, text.content)),
+        duration_sec=body.duration_sec, correct_units=min(body.correct_units, units),
         wrong_units=body.wrong_units, total_keys=body.total_keys, xp_awarded=xp, flagged=flagged,
         flag_reasons=reasons, mistakes=[m[:10] for m in body.mistakes], paste_blocked=body.paste_blocked,
     )
@@ -118,7 +124,7 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     db.commit()
     after = pet_info(user.pet)
     return {
-        "xp_awarded": xp, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
+        "xp_awarded": xp, "bonus_xp": bonus, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
         "pet": after, "hatched_now": hatched_now,
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,

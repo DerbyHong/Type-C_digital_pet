@@ -159,7 +159,7 @@ async function renderAccounts() {
   $app.innerHTML = `<h1>帳號管理</h1>
     <div class="card"><h2 style="margin-top:0">批次匯入學生</h2>
       <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級</b>。已經存在的學號會更新姓名和班級（升年級時重新匯入即可）。新帳號的預設密碼就是學號。</p>
-      <div class="row"><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
+      <div class="row"><a href="/api/admin/users/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
     <div class="card"><h2 style="margin-top:0">新增一個帳號</h2>
       <form id="add" class="row">
         <div><label>帳號（學生用學號）</label><input name="username" required></div>
@@ -230,7 +230,8 @@ async function renderTexts() {
   $app.innerHTML = `<h1>題庫管理</h1>
     <div class="row" style="margin-bottom:12px"><div class="muted">只有「已上架」的文章學生才看得到。新增或匯入的文章都是「未上架」，請先預覽、確認注音後再上架。</div><button id="new">＋ 新增文章</button></div>
     <div class="card"><h2 style="margin-top:0">批次匯入文章</h2><p class="muted">Excel 或 CSV，欄位：<b>標題、作者、來源、授權說明、語言（中文／英文）、年級（例如 3-4）、內容</b>。</p>
-      <div class="row"><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div></div>
+      <p class="muted">不知道怎麼填？先下載範本，照著範例填好再上傳。</p>
+      <div class="row"><a href="/api/admin/texts/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div></div>
     <div id="tbl" style="overflow:auto"></div>`;
   sortableTable(document.getElementById("tbl"), [
     { key: "sort_order", label: "順序" }, { key: "title", label: "標題" }, { key: "author", label: "作者" },

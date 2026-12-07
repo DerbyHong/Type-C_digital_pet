@@ -1,14 +1,26 @@
-// 桌面上的寵物：待機、走路、開心、睡覺，點一下打開練習視窗，可以拖曳移動
+// 桌面上的寵物：待機、走路、開心、睡覺。
+// 左鍵點一下：打開／收起練習視窗；按住左鍵拖曳：移動；右鍵：功能選單；滑鼠在牠身上來回摸：摸摸牠。
 const api = window.typec;
 const player = new SpritePlayer(document.getElementById("sprite"));
 const petEl = document.getElementById("pet");
 const bubble = document.getElementById("bubble");
+const fx = document.getElementById("fx");
 let pet = null;
 let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
 let action = "idle", moodUntil = 0, walkDir = 1, walkUntil = 0, nextWalk = Date.now() + 8000;
 
-const IDLE_LINES = ["要不要來打字給我聽？", "今天也一起加油！", "點我一下就可以開始練習喔", "我好想長大喔～"];
+const IDLE_LINES = ["要不要來打字給我聽？", "今天也一起加油！", "點我一下就可以開始練習喔", "我好想長大喔～", "摸摸我好不好？"];
 const EGG_LINES = ["（蛋動了一下）", "打完第一篇文章，我就會孵出來喔！"];
+const PET_LINES = {
+  egg: ["（蛋輕輕晃了一下，好像很開心）", "（蛋暖暖的）"],
+  baby: ["嘻嘻，好癢喔！", "再摸一下嘛～", "我最喜歡你了！"],
+  teen: ["謝謝你陪我！", "好舒服喔～", "我們是好朋友對吧！"],
+  adult: ["有你在真好。", "今天也一起努力吧！", "我會一直陪著你的。"],
+};
+const FOOD = { chick: "🌽", cat: "🐟", dog: "🦴" };
+const FOOD_LINES = ["好好吃！謝謝你！", "哇～是我最喜歡的！", "吃飽了，有力氣陪你練習了！"];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
 function render() {
   if (!pet) return;
@@ -16,7 +28,7 @@ function render() {
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
   const span = pet.level_xp_next - pet.level_xp_start;
   document.getElementById("xpbar").style.width = `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
-  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（下一級 ${pet.level_xp_next}）`;
+  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（下一級 ${pet.level_xp_next}）\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
 }
 
 let bubbleTimer;
@@ -25,11 +37,44 @@ function say(text, ms = 5000) {
   clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => (bubble.hidden = true), ms);
 }
 
+function setMood(m, ms) { action = m; moodUntil = Date.now() + ms; walkUntil = 0; render(); }
+
+function hearts(n = 4) {
+  for (let i = 0; i < n; i++) {
+    const h = document.createElement("div");
+    h.className = "heart"; h.textContent = "❤";
+    h.style.color = "#e64a5a";
+    h.style.left = `${70 + Math.random() * 70}px`; h.style.top = `${90 + Math.random() * 30}px`;
+    h.style.animationDelay = `${i * 0.15}s`;
+    fx.appendChild(h); setTimeout(() => h.remove(), 1600);
+  }
+}
+
+// ---------- 互動 ----------
+const interact = {
+  pet() {
+    if (!pet) return;
+    if (action === "sleep") return interact.wake();
+    setMood("happy", 2500); hearts();
+    say(pick(PET_LINES[stageKey()]), 3000);
+  },
+  feed() {
+    if (!pet) return;
+    if (pet.stage === "egg") { say("蛋還不會吃東西喔！先打字讓我孵出來吧！", 3000); return; }
+    const f = document.createElement("div");
+    f.className = "food"; f.textContent = FOOD[pet.species] || "🍪";
+    fx.appendChild(f);
+    setTimeout(() => { f.remove(); setMood("happy", 3000); hearts(3); say(pick(FOOD_LINES), 3000); }, 700);
+  },
+  sleep() { if (pet) { setMood("sleep", 60000); say("呼……我睡一下喔……Zzz", 3000); } },
+  wake() { if (pet) { setMood("happy", 2000); say("嗯？早安！我醒了！", 3000); } },
+};
+
 api.on("state", (s) => {
   const before = pet;
   pet = s.user && s.user.pet;
   liveXp = 0;
-  if (before && pet && pet.level > before.level) { setMood("happy", 4000); }
+  if (before && pet && pet.level > before.level) { setMood("happy", 4000); hearts(6); }
   render();
 });
 api.on("pet:say", ({ text, mood }) => { say(text); if (mood) setMood(mood, 4000); });
@@ -41,11 +86,16 @@ api.on("pet:live", (xp) => {
   if (now !== was && now !== "egg") say(now === "egg-crack3" ? "喀啦喀啦……我快出來了！" : "（蛋殼裂開了一點點！）", 3000);
 });
 api.on("pet:mood", (m) => setMood(m, m === "sleep" ? 60000 : 4000));
+api.on("pet:act", (a) => interact[a] && interact[a]());
 api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; render(); });
 
-function setMood(m, ms) { action = m; moodUntil = Date.now() + ms; walkUntil = 0; render(); }
+function applyMove(r) {
+  if (!r) return;
+  document.body.classList.toggle("bubble-below", !!r.bubbleBelow);
+  return r;
+}
 
-// 行為：偶爾在螢幕底部走來走去
+// 行為：偶爾左右走來走去
 setInterval(async () => {
   if (!pet || dragging) return;
   const now = Date.now();
@@ -53,7 +103,7 @@ setInterval(async () => {
   if (moodUntil && now >= moodUntil) { moodUntil = 0; action = "idle"; render(); }
   if (action === "walk") {
     if (now > walkUntil) { action = "idle"; nextWalk = now + 6000 + Math.random() * 12000; render(); return; }
-    const r = await api.invoke("pet-move-by", { dx: walkDir * 2, dy: 0 });
+    const r = applyMove(await api.invoke("pet-move-by", { dx: walkDir * 2, dy: 0 }));
     if (r && (r.x <= r.minX || r.x >= r.maxX)) { walkDir = -walkDir; player.facingLeft = walkDir < 0; }
   } else if (now > nextWalk && pet.stage !== "egg") {
     walkDir = Math.random() < 0.5 ? -1 : 1; player.facingLeft = walkDir < 0;
@@ -66,28 +116,52 @@ setInterval(async () => {
 // 每隔幾分鐘說一句話
 setInterval(() => {
   if (!pet || !bubble.hidden || action === "sleep") return;
-  const lines = pet.stage === "egg" ? EGG_LINES : IDLE_LINES;
-  say(lines[Math.floor(Math.random() * lines.length)]);
+  say(pick(pet.stage === "egg" ? EGG_LINES : IDLE_LINES));
 }, 3 * 60 * 1000);
 
-// 滑鼠：只有在寵物身上才接收點擊，其他透明的地方讓滑鼠穿過去
+// ---------- 滑鼠 ----------
+// 只有在寵物身上才接收滑鼠，其他透明的地方讓滑鼠穿過去
 petEl.addEventListener("mouseenter", () => api.invoke("pet-mouse", true));
-petEl.addEventListener("mouseleave", () => { if (!dragging) api.invoke("pet-mouse", false); });
+petEl.addEventListener("mouseleave", () => { if (!dragging) api.invoke("pet-mouse", false); rub.turns = 0; });
 
 let dragging = false, moved = 0, lastX = 0, lastY = 0;
-petEl.addEventListener("mousedown", (e) => { dragging = true; moved = 0; lastX = e.screenX; lastY = e.screenY; });
+petEl.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  dragging = true; moved = 0; lastX = e.screenX; lastY = e.screenY;
+});
 window.addEventListener("mousemove", (e) => {
-  if (!dragging) return;
+  if (!dragging) return rubCheck(e);
   const dx = e.screenX - lastX, dy = e.screenY - lastY;
   if (!dx && !dy) return;
   moved += Math.abs(dx) + Math.abs(dy); lastX = e.screenX; lastY = e.screenY;
-  api.invoke("pet-move-by", { dx, dy });
+  if (moved >= 5) petEl.classList.add("dragging");
+  api.invoke("pet-move-by", { dx, dy }).then(applyMove);
 });
-window.addEventListener("mouseup", () => {
-  if (!dragging) return;
-  dragging = false;
-  if (moved < 5) {
-    api.invoke("show-main");
-    if (pet) { setMood("happy", 2000); say(pet.stage === "egg" ? "咚咚！" : `我是${pet.name}！一起來練習吧！`, 3000); }
+window.addEventListener("mouseup", async (e) => {
+  if (e.button !== 0 || !dragging) return;
+  dragging = false; petEl.classList.remove("dragging");
+  if (moved >= 5) return; // 拖曳，不算點擊
+  if (action === "sleep") interact.wake();
+  const opened = await api.invoke("toggle-main");
+  if (opened && pet && action !== "sleep") { setMood("happy", 1500); say(pet.stage === "egg" ? "咚咚！" : `我是${pet.name}！一起來練習吧！`, 2500); }
+});
+petEl.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  api.invoke("pet-menu", { sleeping: action === "sleep" });
+});
+
+// 摸摸：滑鼠（不按鍵）在寵物身上左右來回移動幾次
+const rub = { dir: 0, x: 0, turns: 0, since: 0, cooldown: 0 };
+function rubCheck(e) {
+  if (!petEl.matches(":hover") || e.buttons) return;
+  const now = Date.now();
+  const dx = e.screenX - rub.x;
+  rub.x = e.screenX;
+  if (Math.abs(dx) < 2) return;
+  const dir = Math.sign(dx);
+  if (dir !== rub.dir) {
+    if (now - rub.since > 1500) { rub.turns = 0; rub.since = now; }
+    rub.dir = dir; rub.turns++;
+    if (rub.turns >= 4 && now > rub.cooldown) { rub.turns = 0; rub.cooldown = now + 3000; interact.pet(); }
   }
-});
+}
