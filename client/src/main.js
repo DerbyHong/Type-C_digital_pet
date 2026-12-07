@@ -200,6 +200,7 @@ const handlers = {
     }
   },
   "pet-say": ({ text, mood }) => say(text, mood),
+  "pet-live": (xp) => { if (petWin) petWin.webContents.send("pet:live", xp); },
   "pet-mood": (mood) => { if (petWin) petWin.webContents.send("pet:mood", mood); },
   "show-main": () => showMain(),
   "pet-mouse": (inside) => { if (petWin) petWin.setIgnoreMouseEvents(!inside, { forward: true }); },

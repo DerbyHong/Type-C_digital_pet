@@ -4,6 +4,7 @@ const player = new SpritePlayer(document.getElementById("sprite"));
 const petEl = document.getElementById("pet");
 const bubble = document.getElementById("bubble");
 let pet = null;
+let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
 let action = "idle", moodUntil = 0, walkDir = 1, walkUntil = 0, nextWalk = Date.now() + 8000;
 
 const IDLE_LINES = ["要不要來打字給我聽？", "今天也一起加油！", "點我一下就可以開始練習喔", "我好想長大喔～"];
@@ -11,7 +12,7 @@ const EGG_LINES = ["（蛋動了一下）", "打完第一篇文章，我就會�
 
 function render() {
   if (!pet) return;
-  player.set(pet.species, pet.stage, pet.stage === "egg" && action === "walk" ? "idle" : action);
+  player.set(pet.species, petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
   const span = pet.level_xp_next - pet.level_xp_start;
   document.getElementById("xpbar").style.width = `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
@@ -27,10 +28,18 @@ function say(text, ms = 5000) {
 api.on("state", (s) => {
   const before = pet;
   pet = s.user && s.user.pet;
+  liveXp = 0;
   if (before && pet && pet.level > before.level) { setMood("happy", 4000); }
   render();
 });
 api.on("pet:say", ({ text, mood }) => { say(text); if (mood) setMood(mood, 4000); });
+api.on("pet:live", (xp) => {
+  if (!pet || pet.stage !== "egg") return;
+  const was = petVisualStage(pet, liveXp);
+  liveXp = xp; render();
+  const now = petVisualStage(pet, liveXp);
+  if (now !== was && now !== "egg") say(now === "egg-crack3" ? "喀啦喀啦……我快出來了！" : "（蛋殼裂開了一點點！）", 3000);
+});
 api.on("pet:mood", (m) => setMood(m, m === "sleep" ? 60000 : 4000));
 api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; render(); });
 

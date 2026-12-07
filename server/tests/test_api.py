@@ -28,6 +28,15 @@ def test_student_flow(client, admin):
     r2 = client.post("/api/practice", json=body, headers=s).json()
     assert r2["duplicate"] and r2["pet"]["xp"] == 36
 
+    # 打太少還不會孵化
+    s2 = make_student(client, admin, "s009")
+    client.post("/api/pet", json={"species": "cat"}, headers=s2)
+    few = dict(body, client_id="few00001", mode="zhuyin", correct_units=5, minutes=[{"correct": 5, "keys": 20}])
+    r = client.post("/api/practice", json=few, headers=s2).json()
+    assert not r["hatched_now"] and r["pet"]["stage"] == "egg" and r["pet"]["xp"] == 5
+    more = dict(few, client_id="few00002", correct_units=15, minutes=[{"correct": 15, "keys": 60}])
+    assert client.post("/api/practice", json=more, headers=s2).json()["hatched_now"]
+
     body2 = dict(body, client_id="zhuyin001", mode="zhuyin", minutes=[{"correct": 18, "keys": 60}])
     assert client.post("/api/practice", json=body2, headers=s).json()["xp_awarded"] == 18
 

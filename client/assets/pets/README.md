@@ -13,12 +13,17 @@
 ## 檔名
 
 ```
-assets/pets/egg/idle.png  happy.png  sleep.png        ← 三種寵物共用的蛋（蛋不會走路）
+assets/pets/egg/idle.png  happy.png  sleep.png        ← 三種寵物共用的蛋（沒有臉、沒有裂痕，蛋不會走路）
+assets/pets/egg/crack1/idle.png happy.png sleep.png   ← 快孵化時的裂痕：經驗值到孵化門檻的 50%
+assets/pets/egg/crack2/...                            ← 75%
+assets/pets/egg/crack3/...                            ← 90%（快出來了）
 assets/pets/chick/baby/idle.png walk.png happy.png sleep.png
 assets/pets/chick/teen/...
 assets/pets/chick/adult/...
 assets/pets/cat/baby|teen|adult/...
 assets/pets/dog/baby|teen|adult/...
 ```
+
+蛋累積 20 點經驗值（大約打完一首短詩）就會孵化。裂痕的圖沒有放的話，程式會一直用沒裂痕的蛋。
 
 `baby` 幼年期、`teen` 成長期、`adult` 成熟期。少了某個動作的圖時，程式會改用 `idle`。

@@ -13,6 +13,9 @@ CHEAT_LIMITS = {
     ("en", "letter"): ("keys", 300, "每分鐘超過 300 個按鍵"),
 }
 
+# 蛋要累積多少經驗值才會孵化（大約打完一首短詩）。快孵化時蛋殼會漸漸出現裂痕。
+HATCH_XP = 20
+
 # 成長階段：等級達到多少進入下一階段（蛋要先完成第一次練習才會孵化）
 STAGES = [("baby", 1), ("teen", 6), ("adult", 15)]
 STAGE_NAMES = {"egg": "蛋", "baby": "幼年期", "teen": "成長期", "adult": "成熟期"}
@@ -58,6 +61,7 @@ def pet_info(pet) -> dict | None:
         "stage": stage,
         "stage_name": STAGE_NAMES[stage],
         "hatched": pet.hatched,
+        "hatch_xp": HATCH_XP,
     }
 
 

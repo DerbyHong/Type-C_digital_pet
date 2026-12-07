@@ -148,7 +148,7 @@ function renderHome() {
   const u = state.user; if (!u || !u.pet) return;
   const p = u.pet;
   $("#who").textContent = `${u.display_name || ""}（${u.username}）${u.class_name ? "・" + u.class_name + " 班" : ""}`;
-  drawPet($("#home-pet"), p.species, p.stage, "idle");
+  drawPet($("#home-pet"), p.species, petVisualStage(p), "idle");
   $("#pet-name").textContent = p.name;
   $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
   const span = p.level_xp_next - p.level_xp_start;
@@ -156,7 +156,10 @@ function renderHome() {
   $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
   const guide = $("#guide");
   guide.hidden = p.stage !== "egg";
-  guide.innerHTML = `🥚 <b>${esc(p.name)}</b>：「嗨！我還在蛋裡面。照著 <b>1 → 2 → 3</b> 選好，再按「開始練習」，打完一篇文章我就會孵出來喔！」`;
+  const left = Math.max(0, (p.hatch_xp || 20) - p.xp);
+  guide.innerHTML = p.xp === 0
+    ? `🥚 <b>${esc(p.name)}</b>：「嗨！我還在蛋裡面。照著 <b>1 → 2 → 3</b> 選好，再按「開始練習」，打完一篇文章我就會孵出來喔！」`
+    : `🥚 <b>${esc(p.name)}</b>：「再 ${left} 點經驗值我就要孵出來了！再練一篇吧！」`;
   renderChoices();
 }
 
@@ -197,7 +200,7 @@ function noteActivity() {
     rest.shown = true;
     $("#rest").hidden = false;
     const p = state.user.pet;
-    drawPet($("#rest-pet"), p.species, p.stage, "sleep");
+    drawPet($("#rest-pet"), p.species, petVisualStage(p), "sleep");
     api.invoke("pet-mood", "sleep");
     api.invoke("pet-say", { text: "好累喔……我們休息一下好不好？" });
   }
@@ -247,6 +250,11 @@ function startPractice(text, mode) {
 }
 
 function updateCounters() {
+  const p = state.user && state.user.pet;
+  if (p && p.stage === "egg" && current.lastLive !== current.correct) {
+    current.lastLive = current.correct;
+    api.invoke("pet-live", T.xpFor(current.mode, current.correct));
+  }
   $("#p-correct").textContent = current.correct;
   $("#p-wrong").textContent = current.wrong;
   $("#p-left").textContent = Math.max(0, current.units - current.correct - current.wrong);
@@ -399,6 +407,7 @@ async function finishPractice() {
 
 function petLine(acc, res) {
   if (res.hatched_now) return "哇！我孵出來了！謝謝你！以後也要一起練習喔！";
+  if (res.pet && res.pet.stage === "egg") return "蛋殼裂開了一點……再多打一些字，我就快出來了！";
   if (res.stage_up) return "你看你看！我長大了！";
   if (res.level_up) return "升級了！我覺得自己變強了！";
   if (res.flagged) return "剛剛好像打得太快了……我們慢慢來，打對比較重要喔。";
@@ -410,7 +419,7 @@ function petLine(acc, res) {
 function showResult(c, duration, res, before) {
   const acc = c.correct + c.wrong ? Math.round((c.correct * 100) / (c.correct + c.wrong)) : 0;
   const pet = res.pet || before;
-  drawPet($("#result-pet"), pet.species, pet.stage, "happy");
+  drawPet($("#result-pet"), pet.species, petVisualStage(pet), "happy");
   $("#r-title").textContent = res.hatched_now ? "🐣 孵化了！" : res.stage_up ? "🎉 長大了！" : res.level_up ? "⭐ 升級了！" : "練習完成！";
   $("#r-correct").textContent = c.correct;
   $("#r-wrong").textContent = c.wrong;

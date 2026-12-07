@@ -24,7 +24,15 @@ FRAMES = {
 }
 
 
-def draw_frame(species, stage, action, f):
+# 蛋殼裂痕（相對蛋左上角的座標），crack1 → crack3 越來越多
+CRACKS = [
+    [(3, 9), (5, 7), (7, 9), (8, 8)],
+    [(8, 8), (10, 10), (12, 8), (13, 9)],
+    [(5, 7), (5, 4), (7, 3)],
+]
+
+
+def draw_frame(species, stage, action, f, crack=0):
     img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     dx, dy = FRAMES[action][f]
@@ -37,8 +45,13 @@ def draw_frame(species, stage, action, f):
         d.ellipse([x0, y0, x0 + w - 1, y0 + h - 1], fill=(255, 244, 214, 255), outline=OUTLINE)
         for sx, sy in [(4, 6), (9, 4), (7, 11), (11, 13)]:
             d.rectangle([x0 + sx, y0 + sy, x0 + sx + 1, y0 + sy + 1], fill=(242, 196, 109, 255))
+        for i in range(crack):
+            pts = [(x0 + px, y0 + py) for px, py in CRACKS[i]]
+            d.line(pts, fill=OUTLINE, width=1)
+        if crack == 3 and action == "idle" and f in (1, 3):  # 快孵化時會抖動
+            img = img.transform(img.size, Image.AFFINE, (1, 0, 1 if f == 1 else -1, 0, 1, 0))
         if action == "sleep" and f >= 2:
-            d.text((x0 + w, y0 - 6), "z", fill=OUTLINE)
+            ImageDraw.Draw(img).text((x0 + w, y0 - 6), "z", fill=OUTLINE)
         return img
     p = PALETTE[species]
     s = SIZES[stage]
@@ -98,10 +111,10 @@ def draw_frame(species, stage, action, f):
     return img
 
 
-def sheet(species, stage, action):
+def sheet(species, stage, action, crack=0):
     out = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     for f in range(4):
-        out.paste(draw_frame(species, stage, action, f), ((f % 2) * 32, (f // 2) * 32))
+        out.paste(draw_frame(species, stage, action, f, crack), ((f % 2) * 32, (f // 2) * 32))
     return out
 
 
@@ -110,6 +123,10 @@ def main():
         p = OUT / "egg" / f"{action}.png"
         p.parent.mkdir(parents=True, exist_ok=True)
         sheet("egg", None, action).save(p)
+        for crack in (1, 2, 3):
+            cp = OUT / "egg" / f"crack{crack}" / f"{action}.png"
+            cp.parent.mkdir(parents=True, exist_ok=True)
+            sheet("egg", None, action, crack).save(cp)
     for species in PALETTE:
         for stage in SIZES:
             for action in FRAMES:

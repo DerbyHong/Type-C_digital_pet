@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import SPECIES, VALID_MODES, pet_info, score, text_units
+from ..game import HATCH_XP, SPECIES, VALID_MODES, pet_info, score, text_units
 from ..models import Pet, PracticeSession, Text_, User, to_utc_naive
 from ..security import ready_user
 
@@ -111,10 +111,10 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     db.add(session)
     before = pet_info(user.pet)
     hatched_now = False
-    if not user.pet.hatched and valid > 0:
+    user.pet.xp += xp
+    if not user.pet.hatched and user.pet.xp >= HATCH_XP:
         user.pet.hatched = True
         hatched_now = True
-    user.pet.xp += xp
     db.commit()
     after = pet_info(user.pet)
     return {
