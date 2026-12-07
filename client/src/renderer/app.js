@@ -28,7 +28,18 @@ $$("canvas[data-sprite]").forEach((c) => {
 });
 
 // ---------- 狀態 ----------
-api.on("state", (s) => { state = s; updatePending(); if ($("#s-home").classList.contains("active")) renderHome(); });
+api.on("state", (s) => {
+  const wasLoggedIn = !!(state.user);
+  state = s; updatePending();
+  // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
+  if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  if ($("#s-home").classList.contains("active")) renderHome();
+});
+function leavePractice() {
+  if (current) { clearInterval(current.clock); current.finished = true; current = null; }
+  $("#rest").hidden = true;
+  textsCache = {};
+}
 function updatePending() {
   const el = $("#pending");
   el.hidden = !state.pending;

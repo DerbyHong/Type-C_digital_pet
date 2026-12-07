@@ -8,7 +8,9 @@ canvas { display: block; image-rendering: pixelated; }
 #lv { font-size: 12px; font-weight: bold; color: #3b2a20; background: #fff8ea; border-radius: 8px; padding: 0 6px; border: 1px solid #3b2a20; }
 .bar { width: 60px; height: 8px; background: #fff8ea; border: 1px solid #3b2a20; border-radius: 4px; overflow: hidden; }
 .bar span { display: block; height: 100%; width: 0; background: #e8862e; transition: width .6s; }
-#bubble { position: absolute; left: 4px; right: 4px; bottom: 226px; background: #fff; border: 2px solid #3b2a20; border-radius: 12px; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: #3b2a20; }
+body { --head: 80px; }
+/* 對話框的下緣貼在寵物頭頂上方 */
+#bubble { position: absolute; left: 4px; right: 4px; bottom: calc(300px - var(--head) + 10px); background: #fff; border: 2px solid #3b2a20; border-radius: 12px; padding: 6px 10px; font-size: 14px; line-height: 1.35; color: #3b2a20; }
 #bubble::after { content: ""; position: absolute; bottom: -9px; left: 104px; border: 8px solid transparent; border-top-color: #3b2a20; border-bottom: 0; }
 body.bubble-below #bubble { bottom: auto; top: 234px; }
 body.bubble-below #bubble::after { bottom: auto; top: -9px; border-top: 0; border-bottom: 8px solid #3b2a20; }

@@ -5,6 +5,12 @@ const player = new SpritePlayer(document.getElementById("sprite"));
 const petEl = document.getElementById("pet");
 const bubble = document.getElementById("bubble");
 const fx = document.getElementById("fx");
+// 對話框跟著寵物頭頂的高度走（不同階段、不同圖的大小不一樣）
+const PET_TOP = 80, PET_SIZE = 128;
+player.onchange = () => {
+  const head = PET_TOP + Math.round(player.contentTop * PET_SIZE);
+  document.body.style.setProperty("--head", `${head}px`);
+};
 let pet = null;
 let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
 let action = "idle", moodUntil = 0, walkDir = 1, walkDy = 0, walkUntil = 0, nextWalk = Date.now() + 8000;
@@ -47,7 +53,8 @@ function hearts(n = 4) {
     const h = document.createElement("div");
     h.className = "heart"; h.textContent = "❤";
     h.style.color = "#e64a5a";
-    h.style.left = `${70 + Math.random() * 70}px`; h.style.top = `${90 + Math.random() * 30}px`;
+    const head = PET_TOP + Math.round((player.contentTop || 0) * PET_SIZE);
+    h.style.left = `${70 + Math.random() * 70}px`; h.style.top = `${head - 10 + Math.random() * 25}px`;
     h.style.animationDelay = `${i * 0.15}s`;
     fx.appendChild(h); setTimeout(() => h.remove(), 1600);
   }

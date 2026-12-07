@@ -33,6 +33,24 @@
     return pet.stage === "egg" ? eggStage(pet.xp + liveXp, pet.hatch_xp || 20) : pet.stage;
   }
 
+  // 找出一張圖第一格裡，最上面有畫東西的那一列（0～1），用來把對話框放在寵物頭頂
+  const topCache = new Map();
+  function contentTop(img) {
+    if (topCache.has(img.src)) return topCache.get(img.src);
+    const fw = img.width / 2, fh = img.height / 2;
+    const c = document.createElement("canvas");
+    c.width = fw; c.height = fh;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
+    let top = 0;
+    try {
+      const data = g.getImageData(0, 0, fw, fh).data;
+      outer: for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (data[(y * fw + x) * 4 + 3] > 20) { top = y / fh; break outer; }
+    } catch { top = 0; }
+    topCache.set(img.src, top);
+    return top;
+  }
+
   class SpritePlayer {
     constructor(canvas) {
       this.canvas = canvas;
@@ -49,6 +67,8 @@
       if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
       if (this.key !== key) return;
       this.img = img; this.frame = 0;
+      this.contentTop = img ? contentTop(img) : 0;
+      if (this.onchange) this.onchange();
       clearInterval(this.timer);
       this.draw();
       this.timer = setInterval(() => { this.frame = (this.frame + 1) % 4; this.draw(); }, 1000 / (FPS[action] || 3));
