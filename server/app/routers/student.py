@@ -1,0 +1,133 @@
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..game import SPECIES, VALID_MODES, pet_info, score, text_units
+from ..models import Pet, PracticeSession, Text_, User, to_utc_naive
+from ..security import ready_user
+
+router = APIRouter(prefix="/api", tags=["student"])
+
+
+def text_payload(t: Text_) -> dict:
+    return {
+        "id": t.id, "title": t.title, "author": t.author, "language": t.language,
+        "grade_min": t.grade_min, "grade_max": t.grade_max, "content": t.content,
+        "zhuyin": t.zhuyin, "units": text_units(t.language, t.content),
+    }
+
+
+@router.get("/texts")
+def list_texts(language: str | None = None, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    q = select(Text_).where(Text_.status == "published")
+    if language:
+        q = q.where(Text_.language == language)
+    return [text_payload(t) for t in db.scalars(q.order_by(Text_.sort_order, Text_.id))]
+
+
+class PetIn(BaseModel):
+    species: str
+    name: str = Field(default="", max_length=20)
+
+
+@router.post("/pet")
+def choose_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    if body.species not in SPECIES:
+        raise HTTPException(400, "請選小雞、小貓或小狗")
+    if user.pet:
+        raise HTTPException(400, "你已經有寵物了")
+    user.pet = Pet(species=body.species, name=body.name.strip() or SPECIES[body.species])
+    db.commit()
+    return pet_info(user.pet)
+
+
+class PetRename(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+
+
+@router.put("/pet/name")
+def rename_pet(body: PetRename, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    if not user.pet:
+        raise HTTPException(400, "你還沒有寵物")
+    user.pet.name = body.name.strip()
+    db.commit()
+    return pet_info(user.pet)
+
+
+class MinuteIn(BaseModel):
+    correct: int = 0
+    letters: int = 0
+    keys: int = 0
+
+
+class PracticeIn(BaseModel):
+    client_id: str = Field(min_length=8, max_length=64)
+    text_id: int
+    mode: str
+    started_at: datetime
+    duration_sec: float = Field(ge=0, le=6 * 3600)
+    correct_units: int = Field(ge=0)
+    wrong_units: int = Field(ge=0)
+    total_keys: int = Field(default=0, ge=0)
+    minutes: list[MinuteIn] = Field(default_factory=list, max_length=600)
+    mistakes: list[str] = Field(default_factory=list, max_length=500)
+    paste_blocked: int = Field(default=0, ge=0)
+
+
+@router.post("/practice")
+def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    existing = db.scalar(select(PracticeSession).where(PracticeSession.client_id == body.client_id))
+    if existing:  # 補傳時重複送出，直接回傳上次的結果
+        if existing.user_id != user.id:
+            raise HTTPException(409, "紀錄編號重複")
+        return {"xp_awarded": existing.xp_awarded, "flagged": existing.flagged,
+                "flag_reasons": existing.flag_reasons, "pet": pet_info(user.pet), "hatched_now": False,
+                "duplicate": True}
+    text = db.get(Text_, body.text_id)
+    if not text:
+        raise HTTPException(404, "找不到這篇文章")
+    if body.mode not in VALID_MODES[text.language]:
+        raise HTTPException(400, "模式不正確")
+    if not user.pet:
+        raise HTTPException(400, "請先選一隻寵物")
+
+    xp, valid, flagged, reasons = score(text.language, body.mode, body.correct_units,
+                                        [m.model_dump() for m in body.minutes],
+                                        text_units(text.language, text.content))
+    if body.paste_blocked:
+        reasons.append(f"擋下 {body.paste_blocked} 次貼上")
+
+    session = PracticeSession(
+        client_id=body.client_id, user_id=user.id, text_id=text.id, text_title=text.title,
+        language=text.language, mode=body.mode, started_at=to_utc_naive(body.started_at),
+        duration_sec=body.duration_sec, correct_units=min(body.correct_units, text_units(text.language, text.content)),
+        wrong_units=body.wrong_units, total_keys=body.total_keys, xp_awarded=xp, flagged=flagged,
+        flag_reasons=reasons, mistakes=[m[:10] for m in body.mistakes], paste_blocked=body.paste_blocked,
+    )
+    db.add(session)
+    before = pet_info(user.pet)
+    hatched_now = False
+    if not user.pet.hatched and valid > 0:
+        user.pet.hatched = True
+        hatched_now = True
+    user.pet.xp += xp
+    db.commit()
+    after = pet_info(user.pet)
+    return {
+        "xp_awarded": xp, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
+        "pet": after, "hatched_now": hatched_now,
+        "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
+        "duplicate": False,
+    }
+
+
+@router.get("/practice/recent")
+def recent(user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(PracticeSession).where(PracticeSession.user_id == user.id)
+                      .order_by(PracticeSession.started_at.desc()).limit(20))
+    return [{"title": r.text_title, "mode": r.mode, "started_at": r.started_at.isoformat(),
+             "correct": r.correct_units, "wrong": r.wrong_units, "xp": r.xp_awarded} for r in rows]

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type-C 教師後台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="topbar" hidden>
+  <strong>🐣 Type-C 教師後台</strong>
+  <nav>
+    <a href="#/classes">班級練習狀況</a>
+    <a href="#/accounts" data-admin>帳號管理</a>
+    <a href="#/texts" data-admin>題庫管理</a>
+  </nav>
+  <span id="who"></span>
+  <button id="logout" class="ghost">登出</button>
+</header>
+<main id="app"></main>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

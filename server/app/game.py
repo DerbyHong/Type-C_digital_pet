@@ -1,0 +1,84 @@
+"""經驗值、等級、成長階段與反作弊規則。學生端只負責顯示，數字一律以伺服器計算為準。"""
+
+# 每打對一個單位（中文 1 字／英文 1 單字）得到的經驗值
+XP_PER_UNIT = {"text": 2, "zhuyin": 1, "letter": 1}  # 注音／字母模式是文字模式的 0.5 倍
+
+VALID_MODES = {"zh": {"text", "zhuyin"}, "en": {"text", "letter"}}
+
+# 反作弊：以 1 分鐘為一段，超過門檻的那一分鐘不算經驗值
+CHEAT_LIMITS = {
+    ("zh", "text"): ("correct", 100, "中文每分鐘超過 100 字"),
+    ("en", "text"): ("letters", 400, "英文每分鐘超過 400 個字母"),
+    ("zh", "zhuyin"): ("keys", 300, "每分鐘超過 300 個按鍵"),
+    ("en", "letter"): ("keys", 300, "每分鐘超過 300 個按鍵"),
+}
+
+# 成長階段：等級達到多少進入下一階段（蛋要先完成第一次練習才會孵化）
+STAGES = [("baby", 1), ("teen", 6), ("adult", 15)]
+STAGE_NAMES = {"egg": "蛋", "baby": "幼年期", "teen": "成長期", "adult": "成熟期"}
+SPECIES = {"chick": "小雞", "cat": "小貓", "dog": "小狗"}
+
+
+def xp_for_level(level: int) -> int:
+    """升到某一級需要的累積經驗值。Lv2=100、Lv6=1500、Lv15=10500。"""
+    return 50 * level * (level - 1)
+
+
+def level_from_xp(xp: int) -> int:
+    lv = 1
+    while xp >= xp_for_level(lv + 1):
+        lv += 1
+    return lv
+
+
+def stage_for(level: int, hatched: bool) -> str:
+    if not hatched:
+        return "egg"
+    stage = "baby"
+    for name, min_level in STAGES:
+        if level >= min_level:
+            stage = name
+    return stage
+
+
+def pet_info(pet) -> dict | None:
+    if pet is None:
+        return None
+    level = level_from_xp(pet.xp)
+    cur, nxt = xp_for_level(level), xp_for_level(level + 1)
+    stage = stage_for(level, pet.hatched)
+    return {
+        "species": pet.species,
+        "species_name": SPECIES.get(pet.species, pet.species),
+        "name": pet.name,
+        "xp": pet.xp,
+        "level": level,
+        "level_xp_start": cur,
+        "level_xp_next": nxt,
+        "stage": stage,
+        "stage_name": STAGE_NAMES[stage],
+        "hatched": pet.hatched,
+    }
+
+
+def text_units(language: str, content: str) -> int:
+    """一篇文章總共有幾個「單位」：中文算字（不含標點與空白），英文算單字。"""
+    if language == "en":
+        return len(content.split())
+    return sum(1 for ch in content if is_cjk(ch))
+
+
+def is_cjk(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x3400 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF or 0x20000 <= cp <= 0x2FFFF
+
+
+def score(language: str, mode: str, correct_units: int, minutes: list[dict], max_units: int):
+    """回傳 (經驗值, 有效字數, 是否觸發反作弊, 原因列表)。"""
+    field, limit, reason = CHEAT_LIMITS[(language, mode)]
+    correct_units = max(0, min(correct_units, max_units))
+    flagged_minutes = [i for i, m in enumerate(minutes) if int(m.get(field, 0) or 0) > limit]
+    lost = sum(max(0, int(minutes[i].get("correct", 0) or 0)) for i in flagged_minutes)
+    valid = max(0, correct_units - lost)
+    reasons = [f"第 {i + 1} 分鐘：{reason}" for i in flagged_minutes]
+    return valid * XP_PER_UNIT[mode], valid, bool(flagged_minutes), reasons
