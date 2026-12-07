@@ -7,11 +7,13 @@
 | 部分 | 放在哪裡 | 資料夾 | 技術 |
 | --- | --- | --- | --- |
 | 伺服器＋教師後台 | 學校 Synology NAS（Docker） | `server/` | Python FastAPI、SQLite |
-| 學生端桌面程式 | 電腦教室每台 Windows 11 | `client/`（開發中） | Electron |
+| 學生端桌面程式 | 電腦教室每台 Windows 11 | `client/` | Electron |
 
 ## 文件
 
 - [在 Synology NAS 上安裝伺服器](docs/NAS安裝說明.md)
+- [在電腦教室安裝學生端](docs/電腦教室安裝說明.md)
+- [寵物圖檔規格（換正式美術用）](client/assets/pets/README.md)
 
 ## 遊戲規則摘要
 
@@ -27,4 +29,9 @@ cd server
 pip install -r requirements.txt
 python -m pytest tests         # 自動測試
 uvicorn app.main:app --reload  # http://127.0.0.1:8000
+
+cd client
+npm install
+npm test                                       # 打字判讀的自動測試
+TYPEC_SERVER=http://127.0.0.1:8000 npm start   # 開啟學生端
 ```

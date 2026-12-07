@@ -1,0 +1,441 @@
+// Type-C 學生端：登入、首頁、練習、結果
+const api = window.typec;
+const T = window.TypeC;
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let state = { user: null };
+let current = null; // 正在練習的狀態
+const choice = { lang: "zh", mode: null, text: null };
+
+function show(name) {
+  $$(".screen").forEach((s) => s.classList.toggle("active", s.id === `s-${name}`));
+  const first = $(`#s-${name} input:not([type=hidden])`);
+  if (first) setTimeout(() => first.focus(), 50);
+}
+function formError(form, msg) { $(".error", form).textContent = msg || ""; }
+
+// ---------- 寵物圖 ----------
+const players = new Map();
+function drawPet(canvas, species, stage, action = "idle") {
+  if (!players.has(canvas)) players.set(canvas, new SpritePlayer(canvas));
+  players.get(canvas).set(species, stage, action);
+}
+$$("canvas[data-sprite]").forEach((c) => {
+  const s = c.dataset.sprite;
+  drawPet(c, s === "egg" ? "chick" : s, s === "egg" ? "egg" : "baby", s === "egg" ? "idle" : "idle");
+});
+
+// ---------- 狀態 ----------
+api.on("state", (s) => { state = s; updatePending(); if ($("#s-home").classList.contains("active")) renderHome(); });
+function updatePending() {
+  const el = $("#pending");
+  el.hidden = !state.pending;
+  el.textContent = `有 ${state.pending} 筆紀錄等網路恢復後上傳`;
+}
+
+function route() {
+  const u = state.user;
+  if (!u) return show("login");
+  if (u.role !== "student") { formError($("#login-form"), "老師請用瀏覽器打開教師後台"); api.invoke("logout"); return; }
+  if (u.must_change_password) return showSetup();
+  if (!u.pet) return show("choose");
+  renderHome(); show("home");
+}
+
+// ---------- 登入 ----------
+$("#login-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target; formError(f);
+  const btn = $("button", f); btn.disabled = true;
+  try {
+    state.user = await api.invoke("login", { username: f.username.value.trim(), password: f.password.value });
+    f.reset(); route();
+  } catch (err) { formError(f, err.message); }
+  btn.disabled = false;
+};
+$("#to-forgot").onclick = (e) => { e.preventDefault(); $("#forgot-1").hidden = false; $("#forgot-2").hidden = true; show("forgot"); };
+$("#to-settings").onclick = async (e) => {
+  e.preventDefault();
+  const s = await api.invoke("get-state");
+  $("#settings-form").server.value = s.server; formError($("#settings-form")); show("settings");
+};
+$$("[data-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); show(a.dataset.back); }));
+
+$("#settings-form").onsubmit = async (e) => {
+  e.preventDefault();
+  await api.invoke("set-server", e.target.server.value);
+  show("login");
+};
+$("#test-server").onclick = async () => {
+  const f = $("#settings-form");
+  await api.invoke("set-server", f.server.value);
+  try { await api.invoke("test-server"); formError(f, ""); $(".error", f).innerHTML = `<span style="color:#2f8a4a">✔ 連線成功！</span>`; }
+  catch (err) { formError(f, err.message); }
+};
+
+// ---------- 忘記密碼 ----------
+let forgotUser = "";
+$("#forgot-1").onsubmit = async (e) => {
+  e.preventDefault(); formError(e.target);
+  try {
+    forgotUser = e.target.username.value.trim();
+    const r = await api.invoke("get-hint", forgotUser);
+    $("#forgot-2 .question").textContent = r.question;
+    e.target.hidden = true; $("#forgot-2").hidden = false; $("#forgot-2").reset(); $("#forgot-2").answer.focus();
+  } catch (err) { formError(e.target, err.message); }
+};
+$("#forgot-2").onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target; formError(f);
+  if (f.p1.value !== f.p2.value) return formError(f, "兩次輸入的密碼不一樣");
+  try {
+    await api.invoke("reset-by-hint", { username: forgotUser, answer: f.answer.value, new_password: f.p1.value });
+    alertBox("密碼改好了！請用新密碼登入。"); show("login");
+  } catch (err) { formError(f, err.message); }
+};
+function alertBox(msg) { formError($("#login-form"), ""); $(".error", $("#login-form")).innerHTML = `<span style="color:#2f8a4a">${esc(msg)}</span>`; }
+
+// ---------- 設定密碼 ----------
+async function showSetup() {
+  const f = $("#setup-form"); f.reset(); formError(f);
+  const needHint = !state.user.has_hint;
+  $("#hint-fields").hidden = !needHint;
+  if (needHint) {
+    const qs = await api.invoke("hint-questions");
+    f.hint_question_id.innerHTML = `<option value="">請選一題</option>` + qs.map((q) => `<option value="${q.id}">${esc(q.text)}</option>`).join("");
+  }
+  show("setup");
+}
+$("#setup-form").onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target; formError(f);
+  if (f.p1.value !== f.p2.value) return formError(f, "兩次輸入的密碼不一樣");
+  const body = { new_password: f.p1.value };
+  if (!$("#hint-fields").hidden) {
+    if (!f.hint_question_id.value || !f.hint_answer.value.trim()) return formError(f, "請選一個提示問題並寫下答案");
+    body.hint_question_id = +f.hint_question_id.value; body.hint_answer = f.hint_answer.value;
+  }
+  try { state.user = await api.invoke("setup", body); route(); } catch (err) { formError(f, err.message); }
+};
+
+// ---------- 選寵物 ----------
+let pickedSpecies = null;
+$$(".pet-card").forEach((b) => (b.onclick = () => {
+  pickedSpecies = b.dataset.species;
+  $$(".pet-card").forEach((x) => x.classList.toggle("selected", x === b));
+  $("#choose-form button").disabled = false;
+  drawPet($("canvas", b), pickedSpecies, "baby", "happy");
+}));
+$("#choose-form").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    const pet = await api.invoke("choose-pet", { species: pickedSpecies, name: e.target.name.value.trim() });
+    state.user.pet = pet; route();
+  } catch (err) { formError(e.target, err.message); }
+};
+
+// ---------- 首頁 ----------
+$("#logout").onclick = () => api.invoke("logout");
+const MODES = {
+  zh: [{ id: "zhuyin", name: "注音輸入模式", desc: "看注音，一個一個按出注音和聲調。適合剛開始練習（經驗值一半）" },
+    { id: "text", name: "文字輸入模式", desc: "用微軟注音輸入法打出整篇文章。經驗值比較多！" }],
+  en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按。適合剛開始練習（經驗值一半）" },
+    { id: "text", name: "文字輸入模式", desc: "照著文章打出英文句子。經驗值比較多！" }],
+};
+let textsCache = {};
+
+function renderHome() {
+  const u = state.user; if (!u || !u.pet) return;
+  const p = u.pet;
+  $("#who").textContent = `${u.display_name || ""}（${u.username}）${u.class_name ? "・" + u.class_name + " 班" : ""}`;
+  drawPet($("#home-pet"), p.species, p.stage, "idle");
+  $("#pet-name").textContent = p.name;
+  $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
+  const span = p.level_xp_next - p.level_xp_start;
+  $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
+  $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
+  const guide = $("#guide");
+  guide.hidden = p.stage !== "egg";
+  guide.innerHTML = `🥚 <b>${esc(p.name)}</b>：「嗨！我還在蛋裡面。照著 <b>1 → 2 → 3</b> 選好，再按「開始練習」，打完一篇文章我就會孵出來喔！」`;
+  renderChoices();
+}
+
+function renderChoices() {
+  $$("#lang-choices button").forEach((b) => {
+    b.classList.toggle("selected", b.dataset.lang === choice.lang);
+    b.onclick = () => { choice.lang = b.dataset.lang; choice.mode = null; choice.text = null; renderChoices(); };
+  });
+  $("#mode-choices").innerHTML = MODES[choice.lang].map((m) => `<button data-mode="${m.id}" class="${choice.mode === m.id ? "selected" : ""}"><b>${m.name}</b><small>${m.desc}</small></button>`).join("");
+  $$("#mode-choices button").forEach((b) => (b.onclick = () => { choice.mode = b.dataset.mode; renderChoices(); }));
+  renderTexts();
+}
+
+async function renderTexts() {
+  const list = $("#text-list");
+  const lang = choice.lang;
+  if (!textsCache[lang]) {
+    list.innerHTML = `<p class="muted">載入中…</p>`;
+    try { textsCache[lang] = await api.invoke("texts", lang); }
+    catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  }
+  if (lang !== choice.lang) return;
+  const texts = textsCache[lang];
+  list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}"><b>${esc(t.title)}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
+    : `<p class="muted">老師還沒有放文章喔</p>`;
+  $$("#text-list button").forEach((b) => (b.onclick = () => { choice.text = texts.find((t) => t.id === +b.dataset.id); renderTexts(); }));
+  $("#start").disabled = !(choice.mode && choice.text);
+}
+$("#start").onclick = () => startPractice(choice.text, choice.mode);
+
+// ---------- 休息提醒（連續練習 40 分鐘） ----------
+const rest = { start: 0, last: 0, shown: false };
+function noteActivity() {
+  const now = Date.now();
+  if (!rest.last || now - rest.last > 5 * 60 * 1000) { rest.start = now; rest.shown = false; }
+  rest.last = now;
+  if (!rest.shown && now - rest.start > 40 * 60 * 1000) {
+    rest.shown = true;
+    $("#rest").hidden = false;
+    const p = state.user.pet;
+    drawPet($("#rest-pet"), p.species, p.stage, "sleep");
+    api.invoke("pet-mood", "sleep");
+    api.invoke("pet-say", { text: "好累喔……我們休息一下好不好？" });
+  }
+}
+$("#rest-ok").onclick = () => { $("#rest").hidden = true; rest.start = Date.now(); api.invoke("pet-mood", "idle"); };
+
+// ---------- 練習 ----------
+const KEY_LABEL = (code) => code === "Space" ? "空白鍵" : code.startsWith("Key") ? code.slice(3) : code.startsWith("Digit") ? code.slice(5) : ({ Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Minus: "-" })[code] || code;
+const HOME_KEYS = ["KeyF", "KeyJ"];
+const LETTER_CODE = (ch) => /[a-z]/i.test(ch) ? `Key${ch.toUpperCase()}` : ch === " " ? "Space" : ({ ",": "Comma", ".": "Period", "?": "Slash", "!": "Digit1", ";": "Semicolon", "-": "Minus", "/": "Slash" })[ch] || /\d/.test(ch) && `Digit${ch}`;
+
+function keyboardHTML(zhuyin) {
+  return `<div class="keyboard">${T.KEYBOARD_ROWS.map((row) => `<div class="krow">${row.map((code) => {
+    const sym = zhuyin ? T.KEY_TO_SYMBOL[code] : null;
+    const cls = ["key", code === "Space" ? "space" : "", HOME_KEYS.includes(code) ? "home" : ""].join(" ");
+    return `<div class="${cls}" data-code="${code}">${code === "Space" ? (zhuyin ? "空白鍵（一聲）" : "空白鍵") : zhuyin ? `<small>${KEY_LABEL(code)}</small>${sym || ""}` : KEY_LABEL(code)}</div>`;
+  }).join("")}</div>`).join("")}</div>`;
+}
+function highlightKey(code, wrongCode) {
+  $$(".key").forEach((k) => { k.classList.toggle("next", k.dataset.code === code); k.classList.remove("wrong"); });
+  if (wrongCode) { const k = $(`.key[data-code="${wrongCode}"]`); if (k) { k.classList.add("wrong"); setTimeout(() => k.classList.remove("wrong"), 300); } }
+  const f = T.FINGER[code];
+  const sym = current && current.mode === "zhuyin" && code !== "Space" ? `${T.KEY_TO_SYMBOL[code]}（${KEY_LABEL(code)} 鍵）` : code === "Space" ? "空白鍵" : `「${KEY_LABEL(code)}」鍵`;
+  $("#finger").textContent = code ? `用${T.FINGER_NAMES[f] ?? ""}按 ${sym}` : "";
+}
+
+function startPractice(text, mode) {
+  const lang = text.language;
+  current = {
+    text, mode, lang, started: new Date(), startMs: Date.now(), tracker: new T.MinuteTracker(lang, mode),
+    correct: 0, wrong: 0, keys: 0, mistakes: [], pasteBlocked: 0, lastCorrect: 0, lastLetters: 0, finished: false,
+  };
+  $("#p-title").textContent = `${text.title}（${MODES[lang].find((m) => m.id === mode).name}）`;
+  $("#p-warn").hidden = true;
+  const body = $("#p-body");
+  if (mode === "zhuyin") setupZhuyin(body);
+  else if (mode === "letter") setupLetter(body);
+  else setupText(body);
+  updateCounters();
+  clearInterval(current.clock);
+  current.clock = setInterval(() => {
+    const s = Math.floor((Date.now() - current.startMs) / 1000);
+    $("#p-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }, 500);
+  show("practice");
+  api.invoke("pet-say", { text: "加油！我在旁邊幫你打氣！", mood: "happy" });
+}
+
+function updateCounters() {
+  $("#p-correct").textContent = current.correct;
+  $("#p-wrong").textContent = current.wrong;
+  $("#p-left").textContent = Math.max(0, current.units - current.correct - current.wrong);
+}
+function warn(msg) {
+  if (!msg) return;
+  const w = $("#p-warn"); w.textContent = `⚠️ ${msg}這一分鐘不會算經驗值，要自己認真打喔！`; w.hidden = false;
+  clearTimeout(warn._t); warn._t = setTimeout(() => (w.hidden = true), 6000);
+}
+function info(msg) {
+  const w = $("#p-warn"); w.textContent = msg; w.hidden = false;
+  clearTimeout(warn._t); warn._t = setTimeout(() => (w.hidden = true), 4000);
+}
+
+// 注音輸入模式
+function setupZhuyin(body) {
+  const d = new T.ZhuyinDrill(current.text.content, current.text.zhuyin);
+  current.drill = d; current.units = d.units;
+  body.innerHTML = `<div class="target zy-mode" id="target">${[...current.text.content].map((ch, i) => `<span class="ch" data-i="${i}">${esc(ch)}${T.isCJK(ch) && current.text.zhuyin[i] ? `<span class="zy">${esc(current.text.zhuyin[i])}</span>` : ""}</span>`).join("")}</div>
+    <div class="drill"><div class="big-char" id="big-char"></div><div class="keys-need" id="keys-need"></div></div>
+    <div class="finger" id="finger"></div>${keyboardHTML(true)}`;
+  drawZhuyin();
+}
+function drawZhuyin(wrongCode) {
+  const d = current.drill;
+  $$("#target .ch").forEach((el) => {
+    const i = +el.dataset.i; const r = d.results[i];
+    el.className = "ch" + (r === true ? " ok" : r === false ? " bad" : "") + (!d.done && d.current.idx === i ? " cur" : "");
+  });
+  if (d.done) return;
+  const it = d.current;
+  $("#big-char").textContent = it.char;
+  $("#keys-need").innerHTML = it.keys.map((k, i) => `<span class="${i < d.keyPos ? "done" : i === d.keyPos ? "next" : ""}">${k.symbol === " " ? "␣" : esc(k.symbol)}</span>`).join("");
+  highlightKey(d.expected.code, wrongCode);
+}
+
+// 字母輸入模式
+function setupLetter(body) {
+  const d = new T.LetterDrill(current.text.content);
+  current.drill = d; current.units = d.units;
+  body.innerHTML = `<div class="target en" id="target">${d.chars.map((ch, i) => `<span class="ch" data-i="${i}">${ch === " " ? "&nbsp;" : esc(ch)}</span>`).join("")}</div>
+    <div class="finger" id="finger"></div>${keyboardHTML(false)}`;
+  current.letterBad = new Set();
+  drawLetter();
+}
+function drawLetter(wrongCode) {
+  const d = current.drill;
+  $$("#target .ch").forEach((el) => {
+    const i = +el.dataset.i;
+    el.className = "ch" + (i < d.pos ? (current.letterBad.has(i) ? " bad" : " ok") : "") + (i === d.pos ? " cur" : "");
+  });
+  if (!d.done) highlightKey(LETTER_CODE(d.expected), wrongCode);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!current || current.finished || !$("#s-practice").classList.contains("active")) return;
+  if (current.mode === "text") return; // 文字模式交給輸入框
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "Process") { info("目前是中文輸入法，請按 Shift 切換成英文（或關掉輸入法）再按"); e.preventDefault(); return; }
+  const d = current.drill;
+  let r;
+  if (current.mode === "zhuyin") {
+    if (e.code === "Space" || T.KEY_TO_SYMBOL[e.code]) e.preventDefault();
+    r = d.press(e.code);
+  } else {
+    if (e.key.length !== 1) return;
+    e.preventDefault();
+    const pos = d.pos;
+    r = d.press(e.key);
+    if (!r.ignored && !r.ok) current.letterBad.add(pos);
+  }
+  if (r.ignored) return;
+  noteActivity();
+  const before = current.correct;
+  current.correct = d.correct; current.wrong = d.wrong; current.keys = d.totalKeys; current.mistakes = d.mistakes;
+  warn(current.tracker.add({ keys: 1, correct: current.correct - before, letters: r.ok && current.mode === "letter" && e.key !== " " ? 1 : 0 }));
+  const wrongCode = r.ok ? null : e.code;
+  current.mode === "zhuyin" ? drawZhuyin(wrongCode) : drawLetter(wrongCode);
+  updateCounters();
+  if (d.done) finishPractice();
+});
+
+// 文字輸入模式（中文用微軟注音、英文直接打）
+function setupText(body) {
+  const zh = current.lang === "zh";
+  const t = current.text;
+  current.units = t.units;
+  body.innerHTML = `<div class="target ${zh ? "" : "en"}" id="target">${zh
+    ? [...t.content].map((ch, i) => `<span class="ch" data-i="${i}">${esc(ch)}</span>`).join("")
+    : t.content.replace(/\s+/g, " ").trim().split(" ").map((w, i) => `<span class="word" data-i="${i}">${esc(w)}</span>`).join("")}</div>
+    <textarea class="typing-box" id="typing" spellcheck="false" autocomplete="off" placeholder="${zh ? "請切換到「微軟注音」中文輸入，在這裡打字。標點符號要用全形（，。）" : "Type here. 請切換成英文輸入，在這裡打字。"}"></textarea>
+    <p class="muted">打完最後一個字會自動結束，也可以按上面的「結束練習」。</p>`;
+  const box = $("#typing");
+  let composing = false;
+  // 防止貼上、拖曳、右鍵
+  const block = (e) => { e.preventDefault(); current.pasteBlocked++; info("✋ 不可以貼上喔，要自己打字！"); };
+  box.addEventListener("paste", block);
+  box.addEventListener("drop", block);
+  box.addEventListener("contextmenu", (e) => e.preventDefault());
+  box.addEventListener("beforeinput", (e) => {
+    if (["insertFromPaste", "insertFromDrop", "insertFromYank", "insertReplacementText"].includes(e.inputType)) block(e);
+    else if (e.inputType === "insertText" && e.data && e.data.length > 8) block(e); // 一次冒出一大串字
+  });
+  box.addEventListener("keydown", () => { current.keys++; noteActivity(); });
+  box.addEventListener("compositionstart", () => (composing = true));
+  box.addEventListener("compositionend", () => { composing = false; evaluate(); });
+  box.addEventListener("input", (e) => { if (!composing && !e.isComposing) evaluate(); });
+  setTimeout(() => box.focus(), 100);
+
+  function evaluate() {
+    if (current.finished) return;
+    const r = zh ? T.compareChinese(t.content, box.value) : T.compareEnglish(t.content, box.value);
+    current.correct = r.correct; current.wrong = r.wrong; current.mistakes = r.mistakes;
+    const dc = Math.max(0, r.correct - current.lastCorrect);
+    const letters = zh ? 0 : Math.max(0, r.letters - current.lastLetters);
+    current.lastCorrect = r.correct; current.lastLetters = zh ? 0 : r.letters;
+    warn(current.tracker.add({ correct: dc, letters }));
+    const els = $$("#target > span");
+    r.marks.forEach((m, i) => { if (els[i]) els[i].className = (zh ? "ch" : "word") + (m === true ? " ok" : m === false ? " bad" : ""); });
+    const next = r.marks.indexOf(null);
+    if (next >= 0 && els[next]) els[next].classList.add("cur");
+    updateCounters();
+    if (r.complete) finishPractice();
+  }
+}
+
+$("#p-finish").onclick = () => {
+  if (!current) return;
+  if (current.correct + current.wrong === 0) { clearInterval(current.clock); current = null; show("home"); return; }
+  finishPractice();
+};
+
+async function finishPractice() {
+  if (current.finished) return;
+  current.finished = true;
+  clearInterval(current.clock);
+  const c = current;
+  const duration = (Date.now() - c.startMs) / 1000;
+  const payload = {
+    text_id: c.text.id, mode: c.mode, started_at: c.started.toISOString(), duration_sec: Math.round(duration),
+    correct_units: c.correct, wrong_units: c.wrong, total_keys: c.keys, minutes: c.tracker.minutes,
+    mistakes: c.mistakes.slice(0, 200), paste_blocked: c.pasteBlocked,
+  };
+  const before = state.user.pet;
+  let res;
+  try { res = await api.invoke("submit-practice", payload); }
+  catch (err) { res = { error: err.message }; }
+  showResult(c, duration, res, before);
+}
+
+function petLine(acc, res) {
+  if (res.hatched_now) return "哇！我孵出來了！謝謝你！以後也要一起練習喔！";
+  if (res.stage_up) return "你看你看！我長大了！";
+  if (res.level_up) return "升級了！我覺得自己變強了！";
+  if (res.flagged) return "剛剛好像打得太快了……我們慢慢來，打對比較重要喔。";
+  if (acc >= 95) return "好厲害！幾乎全部都打對了！";
+  if (acc >= 80) return "打得很好！再練幾次會更厲害喔！";
+  return "沒關係，慢慢打、看清楚，下次一定會更好！";
+}
+
+function showResult(c, duration, res, before) {
+  const acc = c.correct + c.wrong ? Math.round((c.correct * 100) / (c.correct + c.wrong)) : 0;
+  const pet = res.pet || before;
+  drawPet($("#result-pet"), pet.species, pet.stage, "happy");
+  $("#r-title").textContent = res.hatched_now ? "🐣 孵化了！" : res.stage_up ? "🎉 長大了！" : res.level_up ? "⭐ 升級了！" : "練習完成！";
+  $("#r-correct").textContent = c.correct;
+  $("#r-wrong").textContent = c.wrong;
+  $("#r-time").textContent = `${Math.floor(duration / 60)} 分 ${Math.round(duration % 60)} 秒`;
+  let xp, note = "";
+  if (res.offline) { xp = `+${T.xpFor(c.mode, c.correct)}?`; note = "現在連不上學校伺服器，紀錄已經先存在這台電腦，網路恢復後會自動上傳。"; }
+  else if (res.error) { xp = "—"; note = `紀錄上傳失敗：${res.error}`; }
+  else {
+    xp = `+${res.xp_awarded}`;
+    if (c.mode !== "text") note = "注音／字母輸入模式的經驗值是文字輸入模式的一半。";
+    const speed = (res.flag_reasons || []).filter((r) => r.includes("分鐘"));
+    if (speed.length) note += ` ⚠️ ${speed.join("；")}，那幾分鐘不算經驗值。`;
+    if (c.pasteBlocked) note += ` ✋ 有 ${c.pasteBlocked} 次貼上被擋下來了，要自己打字喔。`;
+  }
+  $("#r-xp").textContent = xp;
+  $("#r-note").textContent = note;
+  const line = res.offline || res.error ? "我先幫你記下來了！" : petLine(acc, res);
+  $("#r-line").textContent = `${pet.name}：「${line}」`;
+  api.invoke("pet-say", { text: line, mood: "happy" });
+  show("result");
+}
+$("#r-home").onclick = () => { current = null; renderHome(); show("home"); };
+$("#r-again").onclick = () => startPractice(current.text, current.mode);
+
+// 練習視窗停用右鍵選單
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+(async () => { state = await api.invoke("get-state"); updatePending(); route(); })();

@@ -1,0 +1,237 @@
+// Type-C 學生端：主程式（管理視窗、登入狀態、和伺服器溝通、斷線暫存）
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+
+app.setAppUserModelId("tw.edu.typec.client");
+if (!app.requestSingleInstanceLock()) app.quit();
+
+const ROOT = path.join(__dirname, "..");
+const ASSETS = path.join(ROOT, "assets");
+let mainWin = null, petWin = null, tray = null;
+let session = null; // { token, user }
+let quitting = false;
+
+// ---------- 設定（伺服器網址） ----------
+// 優先順序：使用者在登入畫面設定的 > 安裝資料夾裡的 config.json > 開發用 config.json
+function readJSON(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }
+}
+function settingsFile() { return path.join(app.getPath("userData"), "settings.json"); }
+function getServer() {
+  if (process.env.TYPEC_SERVER) return process.env.TYPEC_SERVER; // 開發測試用
+  const user = readJSON(settingsFile(), {});
+  if (user.server) return user.server;
+  const candidates = [path.join(path.dirname(app.getPath("exe")), "config.json"), path.join(ROOT, "config.json")];
+  for (const f of candidates) { const c = readJSON(f, null); if (c && c.server) return c.server; }
+  return "http://127.0.0.1:8000";
+}
+function setServer(url) {
+  const s = readJSON(settingsFile(), {});
+  s.server = url.trim().replace(/\/+$/, "");
+  fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
+}
+
+// ---------- 和伺服器溝通 ----------
+class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
+async function call(method, p, body, token = session && session.token) {
+  let r;
+  try {
+    r = await fetch(getServer() + p, {
+      method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    throw new ApiError("連不上學校的伺服器，請檢查網路，或請老師確認伺服器網址", 0);
+  }
+  let data = null;
+  try { data = await r.json(); } catch { /* 空的回應 */ }
+  if (!r.ok) {
+    const d = data && data.detail;
+    throw new ApiError(typeof d === "string" ? d : "資料格式不對，請再試一次", r.status);
+  }
+  return data;
+}
+
+// ---------- 斷線暫存：練習紀錄先存在這台電腦，連上線再補傳 ----------
+function queueFile() { return path.join(app.getPath("userData"), "pending.json"); }
+function loadQueue() { return readJSON(queueFile(), []); }
+function saveQueue(q) { fs.writeFileSync(queueFile(), JSON.stringify(q)); }
+let flushing = false;
+async function flushQueue() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    let q = loadQueue();
+    for (const item of [...q]) {
+      try {
+        const res = await call("POST", "/api/practice", item.payload, item.token);
+        q = q.filter((x) => x.payload.client_id !== item.payload.client_id);
+        saveQueue(q);
+        if (session && session.user.username === item.username) { session.user.pet = res.pet; broadcast(); }
+      } catch (e) {
+        if (e.status === 0) break; // 還是連不上，下次再試
+        if (e.status === 401) continue; // 登入過期，等這位學生下次登入再補傳
+        q = q.filter((x) => x.payload.client_id !== item.payload.client_id); // 伺服器拒收（例如文章被刪），丟掉
+        saveQueue(q);
+      }
+    }
+  } finally { flushing = false; }
+}
+setInterval(flushQueue, 60 * 1000);
+
+// ---------- 視窗 ----------
+function createMainWindow() {
+  mainWin = new BrowserWindow({
+    width: 1100, height: 760, minWidth: 900, minHeight: 640, title: "Type-C 打字寵物",
+    icon: path.join(ASSETS, "icon.png"), autoHideMenuBar: true, backgroundColor: "#fff8ea",
+    webPreferences: { preload: path.join(__dirname, "preload.js"), spellcheck: false },
+  });
+  mainWin.removeMenu();
+  mainWin.maximize(); // 電腦教室螢幕不大，直接放到最大
+  mainWin.loadFile(path.join(__dirname, "renderer", "app.html"));
+  mainWin.on("close", (e) => {
+    // 登入後關掉視窗只是縮起來，寵物還留在桌面
+    if (session && !quitting) { e.preventDefault(); mainWin.hide(); say("我在這裡等你，點我就可以繼續練習喔！"); }
+  });
+  mainWin.on("closed", () => { mainWin = null; });
+}
+
+function createPetWindow() {
+  const area = screen.getPrimaryDisplay().workArea;
+  const W = 220, H = 210;
+  petWin = new BrowserWindow({
+    width: W, height: H, x: area.x + area.width - W - 40, y: area.y + area.height - H,
+    transparent: true, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true,
+    hasShadow: false, focusable: false, show: false, backgroundColor: "#00000000",
+    webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+  petWin.setAlwaysOnTop(true, "floating");
+  petWin.setIgnoreMouseEvents(true, { forward: true });
+  petWin.loadFile(path.join(__dirname, "renderer", "pet.html"));
+  petWin.once("ready-to-show", () => { petWin.showInactive(); broadcast(); });
+  petWin.on("closed", () => { petWin = null; });
+}
+
+function showMain() {
+  if (!mainWin) createMainWindow();
+  mainWin.show(); mainWin.focus();
+}
+
+function broadcast() {
+  const state = { user: session ? session.user : null, server: getServer(), pending: loadQueue().length };
+  for (const w of [mainWin, petWin]) if (w && !w.isDestroyed()) w.webContents.send("state", state);
+}
+function say(text, mood) { if (petWin && !petWin.isDestroyed()) petWin.webContents.send("pet:say", { text, mood }); }
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(ASSETS, "icon.png")).resize({ width: 16, height: 16 }));
+  tray.setToolTip("Type-C 打字寵物");
+  const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "打開練習視窗", click: showMain },
+    { label: "登出", enabled: !!session, click: logout },
+    { type: "separator" },
+    { label: "結束程式", click: () => { quitting = true; app.quit(); } },
+  ]));
+  rebuild();
+  tray.on("click", showMain);
+  tray.rebuild = rebuild;
+}
+
+function logout() {
+  session = null;
+  if (petWin) petWin.hide();
+  broadcast();
+  showMain();
+  if (tray) tray.rebuild();
+}
+
+function onLoggedIn(data) {
+  session = { token: data.token, user: data.user };
+  // 這位學生之前沒傳成功的紀錄，換上新的登入憑證再補傳
+  const q = loadQueue().map((x) => (x.username === data.user.username ? { ...x, token: data.token } : x));
+  saveQueue(q);
+  flushQueue();
+  if (data.user.pet && !data.user.must_change_password) {
+    if (!petWin) createPetWindow(); else petWin.showInactive();
+  }
+  if (tray) tray.rebuild();
+  broadcast();
+  return data.user;
+}
+
+// ---------- 給畫面呼叫的功能 ----------
+const handlers = {
+  "get-state": () => ({ user: session ? session.user : null, server: getServer(), pending: loadQueue().length }),
+  "set-server": (url) => { setServer(url); broadcast(); return getServer(); },
+  "test-server": async () => call("GET", "/api/health"),
+  "login": async ({ username, password }) => onLoggedIn(await call("POST", "/api/auth/login", { username, password }, null)),
+  "logout": () => logout(),
+  "hint-questions": () => call("GET", "/api/auth/hint-questions", undefined, null),
+  "get-hint": (username) => call("GET", `/api/auth/hint?username=${encodeURIComponent(username)}`, undefined, null),
+  "reset-by-hint": (body) => call("POST", "/api/auth/reset-by-hint", body, null),
+  "setup": async (body) => onLoggedIn(await call("POST", "/api/auth/setup", body)),
+  "choose-pet": async (body) => {
+    const pet = await call("POST", "/api/pet", body);
+    session.user.pet = pet;
+    if (!petWin) createPetWindow();
+    broadcast();
+    return pet;
+  },
+  "texts": (language) => call("GET", `/api/texts?language=${language}`),
+  "recent": () => call("GET", "/api/practice/recent"),
+  "submit-practice": async (payload) => {
+    payload.client_id = payload.client_id || crypto.randomUUID();
+    try {
+      const res = await call("POST", "/api/practice", payload);
+      session.user.pet = res.pet;
+      broadcast();
+      return res;
+    } catch (e) {
+      if (e.status === 0 || e.status >= 500) {
+        const q = loadQueue();
+        q.push({ username: session.user.username, token: session.token, payload });
+        saveQueue(q);
+        broadcast();
+        return { offline: true };
+      }
+      throw e;
+    }
+  },
+  "pet-say": ({ text, mood }) => say(text, mood),
+  "pet-mood": (mood) => { if (petWin) petWin.webContents.send("pet:mood", mood); },
+  "show-main": () => showMain(),
+  "pet-mouse": (inside) => { if (petWin) petWin.setIgnoreMouseEvents(!inside, { forward: true }); },
+  "pet-move-by": ({ dx, dy }) => {
+    if (!petWin) return;
+    const [x, y] = petWin.getPosition();
+    const b = screen.getDisplayNearestPoint({ x, y }).workArea;
+    const [w, h] = petWin.getSize();
+    const nx = Math.min(Math.max(b.x - w / 2, x + dx), b.x + b.width - w / 2);
+    const ny = Math.min(Math.max(b.y, y + dy), b.y + b.height - h);
+    petWin.setPosition(Math.round(nx), Math.round(ny));
+    return { x: nx, minX: b.x, maxX: b.x + b.width - w };
+  },
+  "pet-bounds": () => {
+    if (!petWin) return null;
+    const [x] = petWin.getPosition();
+    const b = screen.getDisplayNearestPoint({ x, y: 0 }).workArea;
+    return { x, minX: b.x, maxX: b.x + b.width - petWin.getSize()[0] };
+  },
+};
+for (const [name, fn] of Object.entries(handlers)) {
+  ipcMain.handle(name, async (_e, arg) => {
+    try { return { ok: true, data: await fn(arg) }; }
+    catch (err) { return { ok: false, error: err.message, status: err.status }; }
+  });
+}
+
+app.on("second-instance", showMain);
+app.whenReady().then(() => {
+  createMainWindow();
+  createTray();
+  flushQueue();
+});
+app.on("before-quit", () => { quitting = true; });
+app.on("window-all-closed", () => { if (!session) app.quit(); });
