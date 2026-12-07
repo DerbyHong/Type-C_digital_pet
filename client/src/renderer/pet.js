@@ -7,7 +7,10 @@ const bubble = document.getElementById("bubble");
 const fx = document.getElementById("fx");
 let pet = null;
 let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
-let action = "idle", moodUntil = 0, walkDir = 1, walkUntil = 0, nextWalk = Date.now() + 8000;
+let action = "idle", moodUntil = 0, walkDir = 1, walkDy = 0, walkUntil = 0, nextWalk = Date.now() + 8000;
+// 自己走動時，只在「家」附近約 3×2 個寵物大小的範圍內活動；拖曳到新位置後，那裡就是新的家
+const ROAM_X = 128, ROAM_Y = 64; // 寵物 128×128，左右各多一隻、上下各多半隻
+let home = null;
 
 const IDLE_LINES = ["要不要來打字給我聽？", "今天也一起加油！", "點我一下就可以開始練習喔", "我好想長大喔～", "摸摸我好不好？"];
 const EGG_LINES = ["（蛋動了一下）", "打完第一篇文章，我就會孵出來喔！"];
@@ -88,6 +91,7 @@ api.on("pet:live", (xp) => {
 api.on("pet:mood", (m) => setMood(m, m === "sleep" ? 60000 : 4000));
 api.on("pet:act", (a) => interact[a] && interact[a]());
 api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; render(); });
+api.invoke("pet-pos").then((r) => { if (r) { home = { x: r.x, y: r.y }; applyMove(r); } });
 
 function applyMove(r) {
   if (!r) return;
@@ -103,10 +107,18 @@ setInterval(async () => {
   if (moodUntil && now >= moodUntil) { moodUntil = 0; action = "idle"; render(); }
   if (action === "walk") {
     if (now > walkUntil) { action = "idle"; nextWalk = now + 6000 + Math.random() * 12000; render(); return; }
-    const r = applyMove(await api.invoke("pet-move-by", { dx: walkDir * 2, dy: 0 }));
-    if (r && (r.x <= r.minX || r.x >= r.maxX)) { walkDir = -walkDir; player.facingLeft = walkDir < 0; }
+    const r = applyMove(await api.invoke("pet-move-by", { dx: walkDir * 2, dy: walkDy }));
+    if (!r) return;
+    if (!home) home = { x: r.x, y: r.y };
+    // 走到範圍邊緣（或螢幕邊緣）就轉身
+    if (r.x <= Math.max(r.minX, home.x - ROAM_X) || r.x >= Math.min(r.maxX, home.x + ROAM_X)) {
+      walkDir = r.x <= home.x ? 1 : -1; player.facingLeft = walkDir < 0;
+    }
+    if (r.y <= Math.max(r.minY, home.y - ROAM_Y)) walkDy = 1;
+    else if (r.y >= Math.min(r.maxY, home.y + ROAM_Y)) walkDy = -1;
   } else if (now > nextWalk && pet.stage !== "egg") {
     walkDir = Math.random() < 0.5 ? -1 : 1; player.facingLeft = walkDir < 0;
+    walkDy = [-1, 0, 0, 1][Math.floor(Math.random() * 4)];
     action = "walk"; walkUntil = now + 2000 + Math.random() * 3000; render();
   } else if (now > nextWalk) {
     nextWalk = now + 15000;
@@ -140,7 +152,11 @@ window.addEventListener("mousemove", (e) => {
 window.addEventListener("mouseup", async (e) => {
   if (e.button !== 0 || !dragging) return;
   dragging = false; petEl.classList.remove("dragging");
-  if (moved >= 5) return; // 拖曳，不算點擊
+  if (moved >= 5) { // 拖曳，不算點擊；放下的地方就是新的家
+    const r = await api.invoke("pet-pos");
+    if (r) home = { x: r.x, y: r.y };
+    return;
+  }
   if (action === "sleep") interact.wake();
   const opened = await api.invoke("toggle-main");
   if (opened && pet && action !== "sleep") { setMood("happy", 1500); say(pet.stage === "egg" ? "咚咚！" : `我是${pet.name}！一起來練習吧！`, 2500); }

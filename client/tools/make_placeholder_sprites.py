@@ -133,10 +133,6 @@ def main():
                 p = OUT / species / stage / f"{action}.png"
                 p.parent.mkdir(parents=True, exist_ok=True)
                 sheet(species, stage, action).save(p)
-    # 程式圖示
-    icon = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
-    icon.paste(draw_frame("chick", "baby", "idle", 0).resize((256, 256), Image.NEAREST), (0, 0))
-    icon.save(OUT.parent / "icon.png")
     print("done")
 
 

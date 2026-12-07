@@ -33,5 +33,12 @@ def _load_secret() -> str:
 
 SECRET_KEY = _load_secret()
 
+# 教師後台上「下載學生端」的連結。預設是 GitHub 上和伺服器同一版的安裝檔；
+# 如果學校想把安裝檔放在自己的網路芳鄰或 NAS 上，可以用環境變數改成別的網址（{version} 會換成版本號）。
+CLIENT_DOWNLOAD_URL = os.environ.get(
+    "TYPEC_CLIENT_DOWNLOAD_URL",
+    "https://github.com/DerbyHong/Type-C_digital_pet/releases/download/v{version}/TypeC-Setup-{version}.exe",
+)
+
 # 學校所在時區與 UTC 的時差（台灣 +8），用來計算「本週」
 UTC_OFFSET_HOURS = int(os.environ.get("TYPEC_UTC_OFFSET", "8"))

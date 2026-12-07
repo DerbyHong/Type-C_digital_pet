@@ -125,7 +125,9 @@ def test_user_import(client, admin):
 
 def test_health_version(client):
     from app.version import VERSION
-    assert client.get("/api/health").json()["version"] == VERSION
+    h = client.get("/api/health").json()
+    assert h["version"] == VERSION
+    assert h["client_download_url"].endswith(f"/v{VERSION}/TypeC-Setup-{VERSION}.exe")
 
 
 def test_backup_on_upgrade(client, admin):

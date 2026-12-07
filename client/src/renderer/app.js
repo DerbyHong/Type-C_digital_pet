@@ -65,9 +65,10 @@ $$("[data-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); show(
 
 $("#settings-form").onsubmit = async (e) => {
   e.preventDefault();
-  await api.invoke("set-server", e.target.server.value);
+  const r = await api.invoke("set-server", e.target.server.value);
   showVersion();
   show("login");
+  alertBox(r.scope === "machine" ? "已儲存伺服器網址，這台電腦的所有使用者都會用這個網址。" : "已儲存伺服器網址（只對目前這個 Windows 帳號有效）。");
 };
 $("#test-server").onclick = async () => {
   const f = $("#settings-form");
@@ -467,8 +468,11 @@ async function showVersion() {
   let server = "?";
   try { server = (await api.invoke("test-server")).version; } catch { /* 連不上 */ }
   el.textContent = `學生端 v${mine}｜伺服器 v${server}`;
-  el.classList.toggle("warn", server !== "?" && server !== mine);
-  el.title = server !== "?" && server !== mine ? "學生端和伺服器版本不一樣，請老師更新" : "";
+  // 只比前兩碼（例如 0.2）：最後一碼不同只是小修正，兩邊可以一起用
+  const minor = (v) => v.split(".").slice(0, 2).join(".");
+  const differ = server !== "?" && minor(server) !== minor(mine);
+  el.classList.toggle("warn", differ);
+  el.title = differ ? "學生端和伺服器版本不一樣，請老師更新" : "";
 }
 
 (async () => { state = await api.invoke("get-state"); updatePending(); route(); showVersion(); })();
