@@ -1,7 +1,7 @@
 {
   "name": "type-c",
   "productName": "Type-C 打字寵物",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Type-C 打字練習小寵物（學生端）",
   "main": "src/main.js",
   "private": true,
@@ -21,7 +21,7 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": false,

@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import config
 from .backup import backup_on_upgrade
 from .db import Base, SessionLocal, engine
 from .routers import admin, auth, staff, student
@@ -33,7 +34,8 @@ app.include_router(admin.router)
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "name": "Type-C", "version": app.version}
+    return {"ok": True, "name": "Type-C", "version": app.version,
+            "client_download_url": config.CLIENT_DOWNLOAD_URL.replace("{version}", VERSION)}
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

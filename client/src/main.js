@@ -139,7 +139,7 @@ function placePet(x, y) {
   const ny = Math.round(Math.min(Math.max(minY, y), maxY));
   petWin.setBounds({ x: nx, y: ny, width: PET.W, height: PET.H });
   // 寵物太靠近螢幕上緣時，對話框改放在寵物下面
-  return { x: nx, minX, maxX, bubbleBelow: ny < b.y - 20 };
+  return { x: nx, y: ny, minX, maxX, minY, maxY, bubbleBelow: ny < b.y - 20 };
 }
 
 function createPetWindow() {
@@ -271,6 +271,11 @@ const handlers = {
     ]).popup({ window: petWin });
   },
   "pet-mouse": (inside) => { if (petWin) petWin.setIgnoreMouseEvents(!inside, { forward: true }); },
+  "pet-pos": () => {
+    if (!petWin) return null;
+    const [x, y] = petWin.getPosition();
+    return placePet(x, y);
+  },
   "pet-move-by": ({ dx, dy }) => {
     if (!petWin) return;
     const [x, y] = petWin.getPosition();

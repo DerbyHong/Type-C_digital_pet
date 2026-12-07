@@ -56,7 +56,11 @@ function renderLogin() {
   $app.innerHTML = `<div class="card login"><h1>🐣 Type-C 教師後台</h1>
     <form id="f"><label>帳號</label><input name="username" autofocus required>
     <label>密碼</label><input name="password" type="password" required>
-    <div class="error" id="err"></div><button style="width:100%">登入</button></form></div>`;
+    <div class="error" id="err"></div><button style="width:100%">登入</button></form></div>
+    <div class="card login download" id="dl" hidden><b>💻 學生端程式</b><p class="muted">裝在電腦教室每台電腦上，學生用它登入和練習。</p>
+      <a id="dl-link" href="#"><button type="button" class="green" style="width:100%">⬇ 下載學生端安裝檔</button></a>
+      <p class="muted" style="margin-bottom:0">安裝方法請看 <a href="https://github.com/DerbyHong/Type-C_digital_pet/blob/main/docs/電腦教室安裝說明.md" target="_blank">電腦教室安裝說明</a>。</p></div>`;
+  if (health) showDownload();
   document.getElementById("f").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -334,8 +338,18 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 
+let health = null;
+function showDownload() {
+  const box = document.getElementById("dl");
+  if (!box || !health) return;
+  box.hidden = false;
+  document.getElementById("dl-link").href = health.client_download_url;
+  box.querySelector("button").textContent = `⬇ 下載學生端安裝檔 v${health.version}`;
+}
 fetch("/api/health").then((r) => r.json()).then((h) => {
-  document.getElementById("version").textContent = `Type-C 伺服器 v${h.version}`;
+  health = h;
+  document.getElementById("version").innerHTML = `Type-C 伺服器 v${esc(h.version)}・<a href="${esc(h.client_download_url)}">下載學生端 v${esc(h.version)}</a>`;
+  showDownload();
 }).catch(() => {});
 
 (async () => {
