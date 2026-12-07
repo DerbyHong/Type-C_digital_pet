@@ -14,23 +14,51 @@ let session = null; // { token, user }
 let quitting = false;
 
 // ---------- 設定（伺服器網址） ----------
-// 優先順序：使用者在登入畫面設定的 > 安裝資料夾裡的 config.json > 開發用 config.json
+// 伺服器網址存在「整台電腦共用」的設定檔：C:\ProgramData\TypeC\config.json
+// 這個位置不在安裝資料夾裡，所以安裝新版、移除重裝都不會被蓋掉，電腦上每個 Windows 帳號也都會用到同一個設定。
+// 讀取順序：
+//   1. 這個 Windows 帳號自己的設定（舊版「⚙ 伺服器設定」存的，仍然有效）
+//   2. 整台電腦共用的 C:\ProgramData\TypeC\config.json
+//   3. 安裝資料夾裡的 config.json（舊版的位置）
+//   4. 程式內建的預設值
 function readJSON(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }
 }
-function settingsFile() { return path.join(app.getPath("userData"), "settings.json"); }
+function userSettingsFile() { return path.join(app.getPath("userData"), "settings.json"); }
+function machineConfigFile() {
+  const base = process.platform === "win32" ? (process.env.ProgramData || "C:\\ProgramData") : path.join(app.getPath("appData"), "TypeC-shared");
+  return process.platform === "win32" ? path.join(base, "TypeC", "config.json") : path.join(base, "config.json");
+}
+const DEFAULT_SERVER = (readJSON(path.join(ROOT, "config.json"), {}) || {}).server || "http://127.0.0.1:8000";
+
 function getServer() {
   if (process.env.TYPEC_SERVER) return process.env.TYPEC_SERVER; // 開發測試用
-  const user = readJSON(settingsFile(), {});
+  const user = readJSON(userSettingsFile(), {});
   if (user.server) return user.server;
-  const candidates = [path.join(path.dirname(app.getPath("exe")), "config.json"), path.join(ROOT, "config.json")];
-  for (const f of candidates) { const c = readJSON(f, null); if (c && c.server) return c.server; }
-  return "http://127.0.0.1:8000";
+  const machine = readJSON(machineConfigFile(), {});
+  if (machine && machine.server) return machine.server;
+  const legacy = readJSON(path.join(path.dirname(app.getPath("exe")), "config.json"), null);
+  if (legacy && legacy.server) return legacy.server;
+  return DEFAULT_SERVER;
 }
+
+/** 儲存伺服器網址：優先存成整台電腦共用；沒有權限寫入時，才只存給這個 Windows 帳號。 */
 function setServer(url) {
-  const s = readJSON(settingsFile(), {});
-  s.server = url.trim().replace(/\/+$/, "");
-  fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
+  const server = url.trim().replace(/\/+$/, "");
+  let scope = "machine";
+  try {
+    fs.mkdirSync(path.dirname(machineConfigFile()), { recursive: true });
+    const c = readJSON(machineConfigFile(), {}) || {};
+    c.server = server;
+    fs.writeFileSync(machineConfigFile(), JSON.stringify(c, null, 2));
+  } catch {
+    scope = "user";
+  }
+  const u = readJSON(userSettingsFile(), {}) || {};
+  if (scope === "machine") delete u.server; // 不要讓舊的個人設定蓋過共用設定
+  else u.server = server;
+  fs.writeFileSync(userSettingsFile(), JSON.stringify(u, null, 2));
+  return scope;
 }
 
 // ---------- 和伺服器溝通 ----------
@@ -186,7 +214,7 @@ function onLoggedIn(data) {
 const handlers = {
   "get-state": () => ({ user: session ? session.user : null, server: getServer(), pending: loadQueue().length }),
   "app-version": () => app.getVersion(),
-  "set-server": (url) => { setServer(url); broadcast(); return getServer(); },
+  "set-server": (url) => { const scope = setServer(url); broadcast(); return { server: getServer(), scope }; },
   "test-server": async () => call("GET", "/api/health"),
   "login": async ({ username, password }) => onLoggedIn(await call("POST", "/api/auth/login", { username, password }, null)),
   "logout": () => logout(),

@@ -65,9 +65,10 @@ $$("[data-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); show(
 
 $("#settings-form").onsubmit = async (e) => {
   e.preventDefault();
-  await api.invoke("set-server", e.target.server.value);
+  const r = await api.invoke("set-server", e.target.server.value);
   showVersion();
   show("login");
+  alertBox(r.scope === "machine" ? "已儲存伺服器網址，這台電腦的所有使用者都會用這個網址。" : "已儲存伺服器網址（只對目前這個 Windows 帳號有效）。");
 };
 $("#test-server").onclick = async () => {
   const f = $("#settings-form");
