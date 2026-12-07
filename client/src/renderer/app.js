@@ -66,6 +66,7 @@ $$("[data-back]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); show(
 $("#settings-form").onsubmit = async (e) => {
   e.preventDefault();
   await api.invoke("set-server", e.target.server.value);
+  showVersion();
   show("login");
 };
 $("#test-server").onclick = async () => {
@@ -447,4 +448,15 @@ $("#r-again").onclick = () => startPractice(current.text, current.mode);
 // 練習視窗停用右鍵選單
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
-(async () => { state = await api.invoke("get-state"); updatePending(); route(); })();
+// 版本號：右下角顯示學生端和伺服器的版本，兩邊不一樣時用紅字提醒
+async function showVersion() {
+  const el = $("#version");
+  const mine = await api.invoke("app-version");
+  let server = "?";
+  try { server = (await api.invoke("test-server")).version; } catch { /* 連不上 */ }
+  el.textContent = `學生端 v${mine}｜伺服器 v${server}`;
+  el.classList.toggle("warn", server !== "?" && server !== mine);
+  el.title = server !== "?" && server !== mine ? "學生端和伺服器版本不一樣，請老師更新" : "";
+}
+
+(async () => { state = await api.invoke("get-state"); updatePending(); route(); showVersion(); })();

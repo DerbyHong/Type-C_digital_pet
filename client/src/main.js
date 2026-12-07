@@ -164,6 +164,7 @@ function onLoggedIn(data) {
 // ---------- 給畫面呼叫的功能 ----------
 const handlers = {
   "get-state": () => ({ user: session ? session.user : null, server: getServer(), pending: loadQueue().length }),
+  "app-version": () => app.getVersion(),
   "set-server": (url) => { setServer(url); broadcast(); return getServer(); },
   "test-server": async () => call("GET", "/api/health"),
   "login": async ({ username, password }) => onLoggedIn(await call("POST", "/api/auth/login", { username, password }, null)),

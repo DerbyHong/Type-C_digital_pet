@@ -116,3 +116,16 @@ def test_user_import(client, admin):
     assert r["updated"] == 1
     _, d = login(client, "110001", "110001")
     assert d["user"]["class_name"] == "401"
+
+
+def test_health_version(client):
+    from app.version import VERSION
+    assert client.get("/api/health").json()["version"] == VERSION
+
+
+def test_backup_on_upgrade(client, admin):
+    from app import backup, config
+    (config.DATA_DIR / "version.txt").write_text("0.0.1")
+    made = backup.backup_on_upgrade()
+    assert made and made.exists() and "v0.0.1-before" in made.name
+    assert backup.backup_on_upgrade() is None  # 同一版本不會重複備份

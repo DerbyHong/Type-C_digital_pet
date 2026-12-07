@@ -333,6 +333,10 @@ async function route() {
 }
 window.addEventListener("hashchange", route);
 
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  document.getElementById("version").textContent = `Type-C 伺服器 v${h.version}`;
+}).catch(() => {});
+
 (async () => {
   try {
     me = await api("/api/auth/me");

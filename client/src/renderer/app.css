@@ -102,4 +102,6 @@ header.top #who { flex: 1; }
 .stats { display: flex; gap: 14px; justify-content: center; margin: 16px 0; }
 .stats div { background: #fff8ea; border-radius: 12px; padding: 10px 18px; font-size: 16px; }
 .stats b { display: block; font-size: 30px; }
+.version { position: fixed; right: 12px; bottom: 6px; font-size: 13px; color: #a09383; pointer-events: none; }
+.version.warn { color: #c44d3a; font-weight: bold; }
 .overlay { position: fixed; inset: 0; background: rgba(59,42,32,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }

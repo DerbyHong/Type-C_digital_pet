@@ -5,9 +5,11 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .backup import backup_on_upgrade
 from .db import Base, SessionLocal, engine
 from .routers import admin, auth, staff, student
 from .seed import seed
+from .version import VERSION
 
 STATIC = Path(__file__).parent / "static"
 
@@ -15,13 +17,14 @@ STATIC = Path(__file__).parent / "static"
 
 @asynccontextmanager
 async def lifespan(_app):
+    backup_on_upgrade()
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
         seed(db)
     yield
 
 
-app = FastAPI(title="Type-C 打字寵物伺服器", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Type-C 打字寵物伺服器", version=VERSION, lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(student.router)
 app.include_router(staff.router)

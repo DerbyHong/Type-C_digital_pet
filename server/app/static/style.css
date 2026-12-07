@@ -42,6 +42,7 @@ tr:hover td { background: #fffaf0; }
 .zy-cell .ch { font-size: 22px; }
 .zy-cell input { text-align: center; padding: 4px; font-size: 15px; }
 .zy-cell.changed input { border-color: #e8862e; background: #fff6ea; }
+.version { text-align: center; color: #a09383; font-size: 13px; padding: 24px 0; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #3b2a20; color: #fff; padding: 10px 20px; border-radius: 8px; }
 .stats { display: flex; gap: 16px; flex-wrap: wrap; }
 .stats > div { background: #faf3e6; border-radius: 8px; padding: 10px 16px; }

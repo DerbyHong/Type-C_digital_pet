@@ -1,12 +1,42 @@
 name: 測試與打包
 
+# 合併到 main 時，如果版本號是新的，會自動：
+#   1. 把伺服器做成 Docker 映像檔放到 ghcr.io/derbyhong/typec-server:<版本>
+#   2. 打包學生端安裝檔
+#   3. 建立 GitHub Release（v<版本>），附上安裝檔
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  packages: write
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          server=$(python3 -c "exec(open('server/app/version.py').read()); print(VERSION)")
+          client=$(node -p "require('./client/package.json').version")
+          echo "伺服器 $server／學生端 $client"
+          if [ "$server" != "$client" ]; then echo "::error::伺服器和學生端的版本號不一樣"; exit 1; fi
+          echo "version=$server" >> "$GITHUB_OUTPUT"
+          release=false
+          if [ "${{ github.event_name }}" != "pull_request" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            if ! gh api "repos/${{ github.repository }}/git/ref/tags/v$server" >/dev/null 2>&1; then release=true; fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   server-tests:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: server } }
@@ -17,7 +47,34 @@ jobs:
       - run: pip install -r requirements.txt pytest httpx
       - run: python -m pytest -q tests
 
+  docker-image:
+    needs: [version, server-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - if: needs.version.outputs.release == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          # Synology 有 Intel/AMD 和 ARM 兩種機型，兩種都做
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.version.outputs.release == 'true' }}
+          tags: |
+            ghcr.io/derbyhong/typec-server:${{ needs.version.outputs.version }}
+            ghcr.io/derbyhong/typec-server:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+
   windows-installer:
+    needs: version
     runs-on: windows-latest
     defaults: { run: { working-directory: client } }
     steps:
@@ -31,3 +88,23 @@ jobs:
         with:
           name: Type-C-學生端安裝檔
           path: client/dist/*.exe
+
+  release:
+    needs: [version, docker-image, windows-installer]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Type-C-學生端安裝檔, path: dist }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.version.outputs.version }}
+        run: |
+          cat > notes.md <<EOT
+          ## Type-C v$V
+
+          - 學生端：下載下面的 TypeC-Setup-$V.exe 安裝。
+          - 伺服器：在 Container Manager 把 image 改成 ghcr.io/derbyhong/typec-server:$V（步驟見 docs/NAS安裝說明.md）。
+          EOT
+          gh release create "v$V" dist/*.exe --title "Type-C v$V" --notes-file notes.md --target "${{ github.sha }}"
