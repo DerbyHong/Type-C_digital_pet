@@ -1,0 +1,131 @@
+import io
+
+from conftest import login, make_student
+
+
+def test_first_login_requires_setup(client):
+    h, data = login(client, "admin", "admin1234")
+    assert data["user"]["must_change_password"]
+    client.cookies.clear()
+    assert client.get("/api/staff/classes", headers=h).status_code == 403
+
+
+def test_student_flow(client, admin):
+    s = make_student(client, admin)
+    texts = client.get("/api/texts?language=zh", headers=s).json()
+    assert [t["title"] for t in texts][:2] == ["靜夜思", "春曉"]
+    poem = texts[0]
+    assert len(poem["zhuyin"]) == len(poem["content"])
+    assert poem["zhuyin"][0] == "ㄔㄨㄤˊ"
+
+    assert client.post("/api/pet", json={"species": "chick", "name": "嗶嗶"}, headers=s).json()["stage"] == "egg"
+    body = {"client_id": "abc12345", "text_id": poem["id"], "mode": "text",
+            "started_at": "2026-12-07T09:00:00+08:00", "duration_sec": 90, "correct_units": 18,
+            "wrong_units": 2, "minutes": [{"correct": 12}, {"correct": 6}], "mistakes": ["霜", "鄉"]}
+    r = client.post("/api/practice", json=body, headers=s).json()
+    assert r["xp_awarded"] == 36 and r["hatched_now"] and r["pet"]["stage"] == "baby"
+    # 補傳重複送出不會重複加分
+    r2 = client.post("/api/practice", json=body, headers=s).json()
+    assert r2["duplicate"] and r2["pet"]["xp"] == 36
+
+    # 打太少還不會孵化
+    s2 = make_student(client, admin, "s009")
+    client.post("/api/pet", json={"species": "cat"}, headers=s2)
+    few = dict(body, client_id="few00001", mode="zhuyin", correct_units=5, minutes=[{"correct": 5, "keys": 20}])
+    r = client.post("/api/practice", json=few, headers=s2).json()
+    assert not r["hatched_now"] and r["pet"]["stage"] == "egg" and r["pet"]["xp"] == 5
+    more = dict(few, client_id="few00002", correct_units=15, minutes=[{"correct": 15, "keys": 60}])
+    assert client.post("/api/practice", json=more, headers=s2).json()["hatched_now"]
+
+    body2 = dict(body, client_id="zhuyin001", mode="zhuyin", minutes=[{"correct": 18, "keys": 60}])
+    assert client.post("/api/practice", json=body2, headers=s).json()["xp_awarded"] == 18
+
+    bad = dict(body, client_id="bad00001", mode="letter")
+    assert client.post("/api/practice", json=bad, headers=s).status_code == 400
+
+
+def test_hint_reset_and_lock(client, admin):
+    make_student(client, admin, "s002")
+    assert "寵物" in client.get("/api/auth/hint?username=s002").json()["question"]
+    ok = client.post("/api/auth/reset-by-hint", json={"username": "s002", "answer": " lucky  dog ",
+                                                      "new_password": "newpw1"})
+    assert ok.status_code == 200
+    login(client, "s002", "newpw1")
+    for i in range(4):
+        r = client.post("/api/auth/reset-by-hint", json={"username": "s002", "answer": "x", "new_password": "zzzz"})
+        assert r.status_code == 400
+    r = client.post("/api/auth/reset-by-hint", json={"username": "s002", "answer": "x", "new_password": "zzzz"})
+    assert r.status_code == 423
+    assert client.get("/api/auth/hint?username=s002").status_code == 423
+
+
+def test_teacher_sees_only_own_class(client, admin):
+    s1 = make_student(client, admin, "s101", "301")
+    make_student(client, admin, "s201", "401")
+    client.post("/api/admin/users", json={"username": "t301", "role": "teacher", "teacher_classes": "301"},
+                headers=admin)
+    h, _ = login(client, "t301", "t301")
+    t = {"Authorization": f"Bearer {client.post('/api/auth/setup', json={'new_password': 'teach1'}, headers=h).json()['token']}"}
+    client.cookies.clear()
+    assert client.get("/api/staff/classes", headers=t).json() == ["301"]
+    assert client.get("/api/staff/students?class_name=401", headers=t).status_code == 403
+    rows = client.get("/api/staff/students?class_name=301", headers=t).json()
+    assert [r["username"] for r in rows] == ["s101"]
+    sid = rows[0]["id"]
+    other = client.get("/api/staff/students?class_name=401", headers=admin).json()[0]["id"]
+    assert client.get(f"/api/staff/students/{other}", headers=t).status_code == 404
+
+    client.post("/api/pet", json={"species": "cat"}, headers=s1)
+    detail = client.get(f"/api/staff/students/{sid}", headers=t).json()
+    assert detail["pet"]["species_name"] == "小貓" and len(detail["weekly"]) == 8
+
+    assert client.post(f"/api/staff/students/{sid}/reset-password", headers=t).status_code == 200
+    assert client.get("/api/texts", headers=s1).status_code == 401  # 舊的登入失效
+    _, data = login(client, "s101", "s101")
+    assert data["user"]["must_change_password"]
+
+
+def test_admin_text_review_and_import(client, admin):
+    s = make_student(client, admin)
+    t = client.post("/api/admin/texts", json={"title": "測試", "content": "長大了。", "language": "zh"},
+                    headers=admin).json()
+    assert t["status"] == "draft" and t["zhuyin"][0]
+    assert "測試" not in [x["title"] for x in client.get("/api/texts", headers=s).json()]
+    fixed = list(t["zhuyin"])
+    fixed[0] = "ㄓㄤˇ"
+    client.put(f"/api/admin/texts/{t['id']}", json={"title": "測試", "content": "長大了。", "zhuyin": fixed},
+               headers=admin)
+    client.post(f"/api/admin/texts/{t['id']}/status", json={"status": "published"}, headers=admin)
+    got = [x for x in client.get("/api/texts", headers=s).json() if x["title"] == "測試"][0]
+    assert got["zhuyin"][0] == "ㄓㄤˇ"
+
+    csv_text = "標題,作者,語言,年級,內容\n小星星,童謠,英文,3-4,Twinkle twinkle\n".encode("cp950")
+    r = client.post("/api/admin/texts/import", files={"file": ("a.csv", io.BytesIO(csv_text), "text/csv")},
+                    headers=admin).json()
+    assert r["created"] == 1
+
+
+def test_user_import(client, admin):
+    data = "學號,姓名,班級\n110001,王小明,301\n110002,李小華,301\n".encode("utf-8-sig")
+    r = client.post("/api/admin/users/import", files={"file": ("u.csv", io.BytesIO(data), "text/csv")},
+                    headers=admin).json()
+    assert r == {"created": 2, "updated": 0, "errors": []}
+    data = "學號,姓名,班級\n110001,王小明,401\n".encode("utf-8")
+    r = client.post("/api/admin/users/import", files={"file": ("u.csv", io.BytesIO(data), "text/csv")},
+                    headers=admin).json()
+    assert r["updated"] == 1
+    _, d = login(client, "110001", "110001")
+    assert d["user"]["class_name"] == "401"
+
+
+def test_health_version(client):
+    from app.version import VERSION
+    assert client.get("/api/health").json()["version"] == VERSION
+
+
+def test_backup_on_upgrade(client, admin):
+    from app import backup, config
+    (config.DATA_DIR / "version.txt").write_text("0.0.1")
+    made = backup.backup_on_upgrade()
+    assert made and made.exists() and "v0.0.1-before" in made.name
+    assert backup.backup_on_upgrade() is None  # 同一版本不會重複備份

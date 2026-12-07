@@ -1,0 +1,72 @@
+// 寵物動畫播放器
+// 圖檔規格：assets/pets/<寵物>/<階段>/<動作>.png，2×2 排列 4 格（左上→右上→左下→右下），面向右邊。
+// 蛋共用 assets/pets/egg/<動作>.png；快孵化時的裂痕依序是 egg/crack1、crack2、crack3 資料夾（沒有就用沒裂痕的蛋）。每格大小不限（程式會用圖寬的一半當一格），顯示時用像素放大。
+(function () {
+  const FPS = { idle: 3, walk: 6, happy: 6, sleep: 2 };
+  const cache = new Map();
+
+  function load(src) {
+    if (!cache.has(src)) {
+      cache.set(src, new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      }));
+    }
+    return cache.get(src);
+  }
+
+  // stage 可以是 "egg"、"egg-crack1"～"egg-crack3"、"baby"、"teen"、"adult"
+  function spritePath(species, stage, action) {
+    const folder = stage === "egg" ? "egg" : stage.startsWith("egg-") ? `egg/${stage.slice(4)}` : `${species}/${stage}`;
+    return `../../assets/pets/${folder}/${action}.png`;
+  }
+
+  /** 蛋的裂痕程度：一半以前完全沒有裂痕，之後越接近孵化裂得越多。 */
+  function eggStage(xp, hatchXp) {
+    const p = hatchXp ? xp / hatchXp : 0;
+    return p >= 0.9 ? "egg-crack3" : p >= 0.75 ? "egg-crack2" : p >= 0.5 ? "egg-crack1" : "egg";
+  }
+  /** 寵物現在該用哪一組圖（蛋會換成有裂痕的版本）。liveXp：練習中還沒上傳的經驗值。 */
+  function visualStage(pet, liveXp = 0) {
+    return pet.stage === "egg" ? eggStage(pet.xp + liveXp, pet.hatch_xp || 20) : pet.stage;
+  }
+
+  class SpritePlayer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.frame = 0; this.img = null; this.facingLeft = false; this.key = "";
+      this.timer = null;
+    }
+    async set(species, stage, action) {
+      const key = `${species}/${stage}/${action}`;
+      if (key === this.key) return;
+      this.key = key;
+      let img = await load(spritePath(species, stage, action));
+      if (!img && action !== "idle") img = await load(spritePath(species, stage, "idle")); // 沒有這個動作就用待機
+      if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
+      if (this.key !== key) return;
+      this.img = img; this.frame = 0;
+      clearInterval(this.timer);
+      this.draw();
+      this.timer = setInterval(() => { this.frame = (this.frame + 1) % 4; this.draw(); }, 1000 / (FPS[action] || 3));
+    }
+    draw() {
+      const { ctx, canvas, img } = this;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!img) return;
+      const fw = img.width / 2, fh = img.height / 2;
+      const sx = (this.frame % 2) * fw, sy = Math.floor(this.frame / 2) * fh;
+      ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      if (this.facingLeft) { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(img, sx, sy, fw, fh, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+  }
+
+  window.SpritePlayer = SpritePlayer;
+  window.petVisualStage = visualStage;
+})();

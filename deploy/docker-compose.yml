@@ -1,0 +1,17 @@
+# Type-C 伺服器（貼到 Synology Container Manager「專案」的 docker-compose.yml）
+#
+# 要改的地方只有兩個：
+#   1. image 最後的版本號：更新時把 0.1.0 改成新版本，例如 0.1.1
+#   2. volumes 左邊的資料夾：要和 File Station 裡 typec-data 資料夾的實際位置一樣
+services:
+  typec:
+    image: ghcr.io/derbyhong/typec-server:0.1.0
+    restart: unless-stopped
+    ports:
+      - "8080:8000"   # 左邊的 8080 是 NAS 的連接埠，學生端和後台都連這個
+    volumes:
+      - /volume1/docker/typec-data:/data   # 資料庫放這裡，刪掉專案資料也不會不見
+    environment:
+      TYPEC_ADMIN_USERNAME: admin
+      TYPEC_ADMIN_PASSWORD: admin1234   # 只有第一次啟動用得到，登入後會要求改密碼
+      TYPEC_UTC_OFFSET: "8"

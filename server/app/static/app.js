@@ -1,0 +1,346 @@
+// Type-C 教師與管理後台（不需要額外安裝，直接由伺服器提供）
+const $app = document.getElementById("app");
+let me = null;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts = {}) {
+  const init = { credentials: "same-origin", ...opts, headers: { ...(opts.headers || {}) } };
+  if (opts.json !== undefined) {
+    init.body = JSON.stringify(opts.json);
+    init.headers["Content-Type"] = "application/json";
+    init.method = init.method || "POST";
+  }
+  const r = await fetch(path, init);
+  let data = null;
+  try { data = await r.json(); } catch { /* 沒有內容 */ }
+  if (!r.ok) {
+    if (r.status === 401 && !path.startsWith("/api/auth/login")) { me = null; renderLogin(); }
+    const d = data && data.detail;
+    throw new Error(typeof d === "string" ? d : Array.isArray(d) ? "填寫的資料格式不對" : "發生錯誤，請再試一次");
+  }
+  return data;
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), 3000);
+}
+
+function sortableTable(el, columns, rows, onRow) {
+  let key = null, dir = 1;
+  const draw = () => {
+    const sorted = key ? [...rows].sort((a, b) => {
+      const x = a[key] ?? -Infinity, y = b[key] ?? -Infinity;
+      return (x > y ? 1 : x < y ? -1 : 0) * dir;
+    }) : rows;
+    el.innerHTML = `<table><thead><tr>${columns.map((c) => `<th data-k="${c.key || ""}" class="${c.key ? "" : "nosort"}">${c.label}${key === c.key ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+      <tbody>${sorted.map((r, i) => `<tr data-i="${rows.indexOf(r)}">${columns.map((c) => `<td>${c.render ? c.render(r) : esc(r[c.key])}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${columns.length}" class="muted">沒有資料</td></tr>`}</tbody></table>`;
+    el.querySelectorAll("th[data-k]").forEach((th) => th.addEventListener("click", () => {
+      if (!th.dataset.k) return;
+      if (key === th.dataset.k) dir = -dir; else { key = th.dataset.k; dir = -1; }
+      draw();
+    }));
+    if (onRow) el.querySelectorAll("tbody tr[data-i]").forEach((tr) => tr.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      onRow(rows[+tr.dataset.i]);
+    }));
+  };
+  draw();
+}
+
+// ---------- 登入 ----------
+function renderLogin() {
+  document.getElementById("topbar").hidden = true;
+  $app.innerHTML = `<div class="card login"><h1>🐣 Type-C 教師後台</h1>
+    <form id="f"><label>帳號</label><input name="username" autofocus required>
+    <label>密碼</label><input name="password" type="password" required>
+    <div class="error" id="err"></div><button style="width:100%">登入</button></form></div>`;
+  document.getElementById("f").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const r = await api("/api/auth/login", { json: Object.fromEntries(fd) });
+      if (r.user.role === "student") {
+        await api("/api/auth/logout", { method: "POST" });
+        throw new Error("這裡是老師用的後台，學生請用桌面上的 Type-C 程式");
+      }
+      me = r.user;
+      me.must_change_password ? renderSetup() : start();
+    } catch (err) { document.getElementById("err").textContent = err.message; }
+  };
+}
+
+function renderSetup() {
+  $app.innerHTML = `<div class="card login"><h1>請設定新密碼</h1><p class="muted">第一次登入或密碼被重設後，要先設定自己的密碼。</p>
+    <form id="f"><label>新密碼（至少 4 個字）</label><input name="p1" type="password" required minlength="4">
+    <label>再輸入一次</label><input name="p2" type="password" required>
+    <div class="error" id="err"></div><button style="width:100%">儲存</button></form></div>`;
+  document.getElementById("f").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    if (fd.get("p1") !== fd.get("p2")) return (document.getElementById("err").textContent = "兩次輸入的密碼不一樣");
+    try { me = (await api("/api/auth/setup", { json: { new_password: fd.get("p1") } })).user; start(); }
+    catch (err) { document.getElementById("err").textContent = err.message; }
+  };
+}
+
+function start() {
+  document.getElementById("topbar").hidden = false;
+  document.getElementById("who").textContent = `${me.display_name || me.username}（${me.role === "admin" ? "管理者" : "老師"}）`;
+  document.querySelectorAll("[data-admin]").forEach((a) => (a.hidden = me.role !== "admin"));
+  if (!location.hash || location.hash === "#/") location.hash = "#/classes"; else route();
+}
+
+document.getElementById("logout").onclick = async () => { await api("/api/auth/logout", { method: "POST" }); me = null; location.hash = ""; renderLogin(); };
+
+// ---------- 班級總覽 ----------
+async function renderClasses(selected) {
+  const classes = await api("/api/staff/classes");
+  if (!classes.length) { $app.innerHTML = `<div class="card">目前沒有可以查看的班級。${me.role === "admin" ? "請先到「帳號管理」匯入學生。" : "請請管理者幫你設定負責的班級。"}</div>`; return; }
+  const cls = selected && classes.includes(selected) ? selected : classes[0];
+  $app.innerHTML = `<h1>班級練習狀況</h1><div class="row" style="max-width:300px"><select id="cls">${classes.map((c) => `<option ${c === cls ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
+    <p class="muted">點欄位名稱可以排序，點一位學生可以看詳細紀錄。</p><div id="tbl" style="overflow:auto"></div>`;
+  document.getElementById("cls").onchange = (e) => (location.hash = `#/classes/${encodeURIComponent(e.target.value)}`);
+  const rows = await api(`/api/staff/students?class_name=${encodeURIComponent(cls)}`);
+  sortableTable(document.getElementById("tbl"), [
+    { key: "username", label: "學號" },
+    { key: "display_name", label: "姓名" },
+    { key: "level", label: "等級", render: (r) => r.level ? `Lv.${r.level} ${esc(r.species_name)}（${esc(r.stage_name)}）` : `<span class="muted">尚未領養</span>` },
+    { key: "total_correct", label: "累積正確字數" },
+    { key: "accuracy", label: "準確率", render: (r) => r.accuracy == null ? "—" : `${r.accuracy}%` },
+    { key: "week_minutes", label: "本週練習（分）" },
+    { key: "last_practice", label: "最後練習", render: (r) => esc(r.last_practice || "—") },
+    { key: "flags", label: "警示", render: (r) => r.flags ? `<span class="tag warn">${r.flags} 次</span>` : "0" },
+    { label: "狀態", render: (r) => r.locked ? `<span class="tag warn">鎖定</span>` : r.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
+  ], rows, (r) => (location.hash = `#/student/${r.id}`));
+}
+
+// ---------- 學生個人頁 ----------
+async function renderStudent(id) {
+  const d = await api(`/api/staff/students/${id}`);
+  const p = d.pet;
+  const max = Math.max(1, ...d.weekly.map((w) => w.correct));
+  $app.innerHTML = `<p><a href="#/classes/${encodeURIComponent(d.class_name)}">← 回到 ${esc(d.class_name)} 班</a></p>
+    <h1>${esc(d.display_name)}（${esc(d.username)}）</h1>
+    <div class="card"><div class="stats">
+      <div>寵物<b>${p ? `${esc(p.name)}・${esc(p.species_name)}` : "尚未領養"}</b></div>
+      <div>等級<b>${p ? `Lv.${p.level}（${esc(p.stage_name)}）` : "—"}</b></div>
+      <div>經驗值<b>${p ? p.xp : 0}</b></div>
+      <div>練習次數<b>${d.sessions.length}</b></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <div class="muted">${d.locked ? "⚠️ 提示問題答錯太多次，帳號已鎖定。" : ""}${d.must_change_password ? "這位學生下次登入時要設定新密碼。" : ""}</div>
+      ${d.locked ? `<button class="green" id="unlock">解除鎖定</button>` : ""}
+      <button class="gray" id="reset">重設密碼</button>
+    </div></div>
+    <h2>最近 8 週正確字數</h2><div class="card"><div class="bars">${d.weekly.map((w) => `<div><small>${w.correct}</small><span style="height:${Math.round((w.correct / max) * 100)}px"></span>${w.week}</div>`).join("")}</div></div>
+    <h2>常打錯的字或按鍵</h2><div class="card">${d.common_mistakes.length ? d.common_mistakes.map((m) => `<span class="tag" style="font-size:16px;margin:3px">${esc(m.item)} × ${m.count}</span>`).join("") : `<span class="muted">還沒有紀錄</span>`}</div>
+    <h2>練習紀錄</h2><div id="tbl" style="overflow:auto"></div>`;
+  sortableTable(document.getElementById("tbl"), [
+    { key: "started_at", label: "日期" }, { key: "language", label: "語言" }, { key: "mode", label: "模式" },
+    { key: "title", label: "文章" }, { key: "correct", label: "正確" }, { key: "wrong", label: "錯誤" },
+    { key: "duration_sec", label: "用時", render: (r) => `${Math.floor(r.duration_sec / 60)} 分 ${r.duration_sec % 60} 秒` },
+    { key: "xp", label: "經驗值" },
+    { label: "反作弊", render: (r) => r.flagged || r.flag_reasons.length ? `<span class="tag warn" title="${esc(r.flag_reasons.join("\n"))}">${esc(r.flag_reasons.join("；"))}</span>` : "" },
+  ], d.sessions);
+  document.getElementById("reset").onclick = async () => {
+    if (!confirm(`要把 ${d.username} 的密碼重設成學號嗎？學生登入後要重新設定密碼。`)) return;
+    toast((await api(`/api/staff/students/${id}/reset-password`, { method: "POST" })).message); renderStudent(id);
+  };
+  const ul = document.getElementById("unlock");
+  if (ul) ul.onclick = async () => { await api(`/api/staff/students/${id}/unlock`, { method: "POST" }); toast("已解除鎖定"); renderStudent(id); };
+}
+
+// ---------- 帳號管理（管理者） ----------
+const ROLE = { student: "學生", teacher: "老師", admin: "管理者" };
+async function renderAccounts() {
+  $app.innerHTML = `<h1>帳號管理</h1>
+    <div class="card"><h2 style="margin-top:0">批次匯入學生</h2>
+      <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級</b>。已經存在的學號會更新姓名和班級（升年級時重新匯入即可）。新帳號的預設密碼就是學號。</p>
+      <div class="row"><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
+    <div class="card"><h2 style="margin-top:0">新增一個帳號</h2>
+      <form id="add" class="row">
+        <div><label>帳號（學生用學號）</label><input name="username" required></div>
+        <div><label>姓名</label><input name="display_name"></div>
+        <div><label>身分</label><select name="role"><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option></select></div>
+        <div><label>班級（學生）</label><input name="class_name" placeholder="例如 301"></div>
+        <div><label>負責班級（老師，用逗號分開）</label><input name="teacher_classes" placeholder="例如 301,302"></div>
+        <button>新增</button></form><div class="error" id="adderr"></div></div>
+    <h2>所有帳號</h2><div class="row" style="max-width:500px"><select id="frole"><option value="">全部身分</option><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option></select><input id="fq" placeholder="搜尋學號、姓名或班級"></div>
+    <div id="tbl" style="overflow:auto;margin-top:12px"></div>`;
+  const users = await api("/api/admin/users");
+  const draw = () => {
+    const role = document.getElementById("frole").value, q = document.getElementById("fq").value.trim();
+    const rows = users.filter((u) => (!role || u.role === role) && (!q || [u.username, u.display_name, u.class_name, u.teacher_classes].some((x) => (x || "").includes(q))));
+    sortableTable(document.getElementById("tbl"), [
+      { key: "username", label: "帳號" }, { key: "display_name", label: "姓名" },
+      { key: "role", label: "身分", render: (u) => ROLE[u.role] },
+      { key: "class_name", label: "班級" }, { key: "teacher_classes", label: "負責班級" },
+      { label: "狀態", render: (u) => !u.active ? `<span class="tag">停用</span>` : u.locked ? `<span class="tag warn">鎖定</span>` : u.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
+      { label: "", render: (u) => `<button class="small gray" data-edit="${u.id}">編輯</button> <button class="small" data-reset="${u.id}">重設密碼</button>` },
+    ], rows);
+    document.querySelectorAll("[data-reset]").forEach((b) => (b.onclick = async () => {
+      const u = users.find((x) => x.id === +b.dataset.reset);
+      if (!confirm(`要把 ${u.username} 的密碼重設成帳號本身嗎？`)) return;
+      await api(`/api/admin/users/${u.id}/reset-password`, { method: "POST" }); toast("已重設密碼"); renderAccounts();
+    }));
+    document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => editUser(users.find((x) => x.id === +b.dataset.edit))));
+  };
+  document.getElementById("frole").onchange = draw; document.getElementById("fq").oninput = draw; draw();
+  document.getElementById("add").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/admin/users", { json: Object.fromEntries(new FormData(e.target)) }); toast("已新增，預設密碼是帳號本身"); renderAccounts(); }
+    catch (err) { document.getElementById("adderr").textContent = err.message; }
+  };
+  document.getElementById("uimport").onclick = async () => {
+    const f = document.getElementById("ufile").files[0];
+    if (!f) return toast("請先選擇檔案");
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const r = await api("/api/admin/users/import", { method: "POST", body: fd });
+      toast(`新增 ${r.created} 個、更新 ${r.updated} 個帳號`);
+      await renderAccounts();
+      document.getElementById("uresult").innerHTML = `新增 ${r.created} 個、更新 ${r.updated} 個。${r.errors.map(esc).join("<br>")}`;
+    } catch (err) { toast(err.message); }
+  };
+}
+
+function editUser(u) {
+  $app.innerHTML = `<p><a href="#/accounts">← 回到帳號管理</a></p><div class="card" style="max-width:520px"><h1>編輯帳號</h1><form id="f">
+    <label>帳號</label><input name="username" value="${esc(u.username)}" required>
+    <label>姓名</label><input name="display_name" value="${esc(u.display_name)}">
+    <label>身分</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === u.role ? "selected" : ""}>${v}</option>`).join("")}</select>
+    <label>班級（學生）</label><input name="class_name" value="${esc(u.class_name)}">
+    <label>負責班級（老師，用逗號分開）</label><input name="teacher_classes" value="${esc(u.teacher_classes)}">
+    <label><input type="checkbox" name="active" ${u.active ? "checked" : ""} style="width:auto"> 帳號啟用中（取消勾選＝停用，例如畢業或轉學）</label>
+    <div class="error" id="err"></div><button>儲存</button></form></div>`;
+  document.getElementById("f").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target)); body.active = e.target.active.checked;
+    try { await api(`/api/admin/users/${u.id}`, { method: "PUT", json: body }); toast("已儲存"); location.hash = "#/accounts"; }
+    catch (err) { document.getElementById("err").textContent = err.message; }
+  };
+}
+
+// ---------- 題庫管理（管理者） ----------
+async function renderTexts() {
+  const texts = await api("/api/admin/texts");
+  $app.innerHTML = `<h1>題庫管理</h1>
+    <div class="row" style="margin-bottom:12px"><div class="muted">只有「已上架」的文章學生才看得到。新增或匯入的文章都是「未上架」，請先預覽、確認注音後再上架。</div><button id="new">＋ 新增文章</button></div>
+    <div class="card"><h2 style="margin-top:0">批次匯入文章</h2><p class="muted">Excel 或 CSV，欄位：<b>標題、作者、來源、授權說明、語言（中文／英文）、年級（例如 3-4）、內容</b>。</p>
+      <div class="row"><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div></div>
+    <div id="tbl" style="overflow:auto"></div>`;
+  sortableTable(document.getElementById("tbl"), [
+    { key: "sort_order", label: "順序" }, { key: "title", label: "標題" }, { key: "author", label: "作者" },
+    { key: "language", label: "語言", render: (t) => (t.language === "en" ? "英文" : "中文") },
+    { key: "grade_min", label: "年級", render: (t) => `${t.grade_min}–${t.grade_max}` },
+    { key: "units", label: "字數", render: (t) => `${t.units} ${t.language === "en" ? "字" : "字"}` },
+    { key: "status", label: "狀態", render: (t) => (t.status === "published" ? `<span class="tag ok">已上架</span>` : `<span class="tag draft">未上架</span>`) },
+    { label: "", render: (t) => t.status === "published" ? `<button class="small gray" data-st="${t.id}" data-to="draft">下架</button>` : `<button class="small green" data-st="${t.id}" data-to="published">上架</button>` },
+  ], texts, (t) => (location.hash = `#/text/${t.id}`));
+  document.querySelectorAll("[data-st]").forEach((b) => (b.onclick = async () => {
+    await api(`/api/admin/texts/${b.dataset.st}/status`, { json: { status: b.dataset.to } });
+    toast(b.dataset.to === "published" ? "已上架" : "已下架"); renderTexts();
+  }));
+  document.getElementById("new").onclick = () => (location.hash = "#/text/new");
+  document.getElementById("timport").onclick = async () => {
+    const f = document.getElementById("tfile").files[0];
+    if (!f) return toast("請先選擇檔案");
+    const fd = new FormData(); fd.append("file", f);
+    try { const r = await api("/api/admin/texts/import", { method: "POST", body: fd }); toast(`匯入 ${r.created} 篇（未上架）${r.errors.length ? "，有 " + r.errors.length + " 列有問題" : ""}`); renderTexts(); }
+    catch (err) { toast(err.message); }
+  };
+}
+
+async function renderTextEdit(id) {
+  const t = id === "new" ? { title: "", author: "", source: "", license_note: "", language: "zh", grade_min: 3, grade_max: 6, content: "", zhuyin: [], status: "draft", sort_order: 0 }
+    : (await api("/api/admin/texts")).find((x) => x.id === +id);
+  if (!t) { $app.innerHTML = "找不到這篇文章"; return; }
+  let zhuyin = t.zhuyin ? [...t.zhuyin] : [];
+  let auto = [...zhuyin];
+  $app.innerHTML = `<p><a href="#/texts">← 回到題庫</a></p><h1>${id === "new" ? "新增文章" : "編輯文章"} ${t.status === "published" ? `<span class="tag ok">已上架</span>` : `<span class="tag draft">未上架</span>`}</h1>
+    <form id="f" class="card">
+      <div class="row"><div><label>標題</label><input name="title" value="${esc(t.title)}" required></div><div><label>作者</label><input name="author" value="${esc(t.author)}"></div>
+        <div><label>語言</label><select name="language"><option value="zh" ${t.language === "zh" ? "selected" : ""}>中文</option><option value="en" ${t.language === "en" ? "selected" : ""}>英文</option></select></div></div>
+      <div class="row"><div><label>來源</label><input name="source" value="${esc(t.source)}"></div><div><label>授權說明</label><input name="license_note" value="${esc(t.license_note)}"></div></div>
+      <div class="row"><div><label>適用年級（從）</label><input name="grade_min" type="number" min="1" max="6" value="${t.grade_min}"></div><div><label>適用年級（到）</label><input name="grade_max" type="number" min="1" max="6" value="${t.grade_max}"></div><div><label>排列順序（小的在前面）</label><input name="sort_order" type="number" value="${t.sort_order}"></div></div>
+      <label>內容（中文請用全形標點，英文用半形標點）</label><textarea name="content" required>${esc(t.content)}</textarea>
+      <div id="zy"></div>
+      <div class="row" style="margin-top:16px"><div class="error" id="err"></div><button type="button" class="gray" id="del" ${id === "new" || t.status === "published" ? "hidden" : ""}>刪除</button><button>儲存</button>${id !== "new" ? `<button type="button" class="${t.status === "published" ? "gray" : "green"}" id="pub">${t.status === "published" ? "下架" : "儲存並上架"}</button>` : ""}</div>
+    </form>`;
+  const f = document.getElementById("f");
+  const drawZy = () => {
+    const box = document.getElementById("zy");
+    if (f.language.value !== "zh") { box.innerHTML = ""; return; }
+    const chars = [...f.content.value.trim().replace(/\r\n/g, "\n")];
+    box.innerHTML = `<h2>注音（自動產生，破音字請直接修改；修改過的格子會變橘色）</h2><div class="zy-grid">${chars.map((c, i) => /[㐀-鿿豈-﫿]/.test(c) ? `<div class="zy-cell ${zhuyin[i] !== auto[i] ? "changed" : ""}"><div class="ch">${esc(c)}</div><input data-i="${i}" value="${esc(zhuyin[i] || "")}"></div>` : "").join("")}</div>
+      <p class="muted">一聲不用標，其他聲調用 ˊ ˇ ˋ ˙。</p>`;
+    box.querySelectorAll("input").forEach((inp) => (inp.oninput = () => { zhuyin[+inp.dataset.i] = inp.value.trim(); inp.parentElement.classList.toggle("changed", zhuyin[+inp.dataset.i] !== auto[+inp.dataset.i]); }));
+  };
+  const refreshZy = async () => {
+    if (f.language.value !== "zh") return drawZy();
+    const content = f.content.value.trim().replace(/\r\n/g, "\n");
+    const fresh = (await api("/api/admin/zhuyin", { json: { content } })).zhuyin;
+    // 內容沒變的部分保留管理者改過的注音
+    const oldChars = [...(t.content || "")];
+    const newChars = [...content];
+    zhuyin = newChars.map((c, i) => (oldChars[i] === c && t.zhuyin && t.zhuyin[i] !== undefined ? zhuyin[i] ?? fresh[i] : fresh[i]));
+    auto = fresh; drawZy();
+  };
+  if (id === "new" || !t.zhuyin) await refreshZy(); else {
+    auto = (await api("/api/admin/zhuyin", { json: { content: t.content } })).zhuyin; drawZy();
+  }
+  let debounce;
+  f.content.oninput = () => { clearTimeout(debounce); debounce = setTimeout(refreshZy, 500); };
+  f.language.onchange = refreshZy;
+  const save = async () => {
+    const body = Object.fromEntries(new FormData(f));
+    ["grade_min", "grade_max", "sort_order"].forEach((k) => (body[k] = +body[k]));
+    body.zhuyin = body.language === "zh" ? [...body.content.trim().replace(/\r\n/g, "\n")].map((_, i) => zhuyin[i] || "") : null;
+    return id === "new" ? api("/api/admin/texts", { json: body }) : api(`/api/admin/texts/${id}`, { method: "PUT", json: body });
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await save(); toast("已儲存"); location.hash = `#/text/${r.id}`; if (id !== "new") renderTextEdit(r.id); }
+    catch (err) { document.getElementById("err").textContent = err.message; }
+  };
+  const pub = document.getElementById("pub");
+  if (pub) pub.onclick = async () => {
+    try {
+      if (t.status !== "published") await save();
+      await api(`/api/admin/texts/${id}/status`, { json: { status: t.status === "published" ? "draft" : "published" } });
+      toast(t.status === "published" ? "已下架" : "已上架"); renderTextEdit(id);
+    } catch (err) { document.getElementById("err").textContent = err.message; }
+  };
+  const del = document.getElementById("del");
+  if (del) del.onclick = async () => { if (confirm("確定要刪除這篇文章嗎？")) { await api(`/api/admin/texts/${id}`, { method: "DELETE" }); toast("已刪除"); location.hash = "#/texts"; } };
+}
+
+// ---------- 路由 ----------
+async function route() {
+  if (!me) return;
+  const [, page, arg] = location.hash.split("/");
+  document.querySelectorAll("header nav a").forEach((a) => a.classList.toggle("active", location.hash.startsWith(a.getAttribute("href")) || (page === "student" && a.getAttribute("href") === "#/classes") || (page === "text" && a.getAttribute("href") === "#/texts")));
+  try {
+    if (page === "student") await renderStudent(arg);
+    else if (page === "accounts" && me.role === "admin") await renderAccounts();
+    else if (page === "texts" && me.role === "admin") await renderTexts();
+    else if (page === "text" && me.role === "admin") await renderTextEdit(arg);
+    else await renderClasses(arg && decodeURIComponent(arg));
+  } catch (err) { $app.innerHTML = `<div class="card error">${esc(err.message)}</div>`; }
+}
+window.addEventListener("hashchange", route);
+
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  document.getElementById("version").textContent = `Type-C 伺服器 v${h.version}`;
+}).catch(() => {});
+
+(async () => {
+  try {
+    me = await api("/api/auth/me");
+    if (me.role === "student") { me = null; return renderLogin(); }
+    me.must_change_password ? renderSetup() : start();
+  } catch { renderLogin(); }
+})();

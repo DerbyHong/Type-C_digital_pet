@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>Type-C 打字寵物</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- 登入 -->
+<section id="s-login" class="screen center">
+  <div class="card narrow">
+    <canvas class="hero-pet" width="128" height="128" data-sprite="egg"></canvas>
+    <h1>Type-C 打字寵物</h1>
+    <form id="login-form">
+      <label>帳號（學號）</label><input name="username" autocomplete="off" required>
+      <label>密碼</label><input name="password" type="password" required>
+      <div class="error"></div>
+      <button class="big">登入</button>
+    </form>
+    <p class="links"><a href="#" id="to-forgot">忘記密碼？</a><a href="#" id="to-settings" class="muted">⚙ 伺服器設定</a></p>
+  </div>
+</section>
+
+<!-- 伺服器設定 -->
+<section id="s-settings" class="screen center">
+  <div class="card narrow">
+    <h1>伺服器設定</h1>
+    <p class="muted">這是給老師設定的：學校 NAS 上 Type-C 伺服器的網址，例如 http://192.168.1.20:8080</p>
+    <form id="settings-form">
+      <label>伺服器網址</label><input name="server" required>
+      <div class="error"></div>
+      <div class="row"><button type="button" class="gray" id="test-server">測試連線</button><button>儲存</button></div>
+    </form>
+    <p class="links"><a href="#" data-back="login">← 回到登入</a></p>
+  </div>
+</section>
+
+<!-- 忘記密碼 -->
+<section id="s-forgot" class="screen center">
+  <div class="card narrow">
+    <h1>忘記密碼</h1>
+    <form id="forgot-1">
+      <label>你的帳號（學號）</label><input name="username" required>
+      <div class="error"></div><button class="big">下一步</button>
+    </form>
+    <form id="forgot-2" hidden>
+      <p class="question"></p>
+      <label>答案</label><input name="answer" required autocomplete="off">
+      <label>新密碼（至少 4 個字）</label><input name="p1" type="password" required minlength="4">
+      <label>再輸入一次新密碼</label><input name="p2" type="password" required>
+      <div class="error"></div><button class="big">重設密碼</button>
+    </form>
+    <p class="muted">想不起來答案嗎？請找老師幫你重設密碼。</p>
+    <p class="links"><a href="#" data-back="login">← 回到登入</a></p>
+  </div>
+</section>
+
+<!-- 第一次登入：設定密碼與提示問題 -->
+<section id="s-setup" class="screen center">
+  <div class="card narrow">
+    <h1>設定你自己的密碼</h1>
+    <p class="muted">第一次登入（或老師幫你重設密碼後），要先設定一個只有你知道的密碼。</p>
+    <form id="setup-form">
+      <label>新密碼（至少 4 個字，不能跟學號一樣）</label><input name="p1" type="password" required minlength="4">
+      <label>再輸入一次</label><input name="p2" type="password" required>
+      <div id="hint-fields">
+        <label>選一個提示問題（忘記密碼時用）</label><select name="hint_question_id"></select>
+        <label>你的答案（不要告訴別人喔）</label><input name="hint_answer" autocomplete="off">
+      </div>
+      <div class="error"></div><button class="big">完成</button>
+    </form>
+  </div>
+</section>
+
+<!-- 選寵物 -->
+<section id="s-choose" class="screen center">
+  <div class="card wide">
+    <h1>選一隻你的寵物</h1>
+    <p class="muted">一開始牠會是一顆蛋，你打完第一篇文章，牠就會孵出來喔！</p>
+    <div class="pets">
+      <button class="pet-card" data-species="chick"><canvas width="96" height="96" data-sprite="chick"></canvas><b>小雞</b></button>
+      <button class="pet-card" data-species="cat"><canvas width="96" height="96" data-sprite="cat"></canvas><b>小貓</b></button>
+      <button class="pet-card" data-species="dog"><canvas width="96" height="96" data-sprite="dog"></canvas><b>小狗</b></button>
+    </div>
+    <form id="choose-form">
+      <label>幫牠取個名字</label><input name="name" maxlength="10" placeholder="例如：小黃">
+      <div class="error"></div><button class="big" disabled>就是牠了！</button>
+    </form>
+  </div>
+</section>
+
+<!-- 首頁 -->
+<section id="s-home" class="screen">
+  <header class="top">
+    <span id="who"></span>
+    <span id="pending" class="tag warn" hidden></span>
+    <button class="ghost" id="logout">登出</button>
+  </header>
+  <div class="home">
+    <aside class="card pet-panel">
+      <canvas id="home-pet" width="192" height="192"></canvas>
+      <h2 id="pet-name"></h2>
+      <p id="pet-stage" class="muted"></p>
+      <div class="xp"><span id="xp-fill"></span></div>
+      <p id="xp-text" class="muted"></p>
+    </aside>
+    <div class="steps">
+      <div id="guide" class="guide" hidden></div>
+      <div class="card">
+        <h2><span class="num">1</span>選語言</h2>
+        <div class="choices" id="lang-choices">
+          <button data-lang="zh">中文</button>
+          <button data-lang="en">English 英文</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2><span class="num">2</span>選模式</h2>
+        <div class="choices modes" id="mode-choices"></div>
+      </div>
+      <div class="card">
+        <h2><span class="num">3</span>選文章</h2>
+        <div id="text-list" class="text-list"></div>
+      </div>
+      <button class="big start" id="start" disabled>開始練習 ▶</button>
+    </div>
+  </div>
+</section>
+
+<!-- 練習 -->
+<section id="s-practice" class="screen">
+  <header class="top">
+    <b id="p-title"></b>
+    <span>⏱ <b id="p-time">0:00</b></span>
+    <span>✔ 正確 <b id="p-correct">0</b></span>
+    <span>✘ 錯誤 <b id="p-wrong">0</b></span>
+    <span>剩下 <b id="p-left">0</b></span>
+    <button class="ghost" id="p-finish">結束練習</button>
+  </header>
+  <div id="p-warn" class="warn-bar" hidden></div>
+  <div id="p-body"></div>
+</section>
+
+<!-- 結果 -->
+<section id="s-result" class="screen center">
+  <div class="card wide result">
+    <canvas id="result-pet" width="160" height="160"></canvas>
+    <h1 id="r-title">練習完成！</h1>
+    <p id="r-line" class="pet-line"></p>
+    <div class="stats">
+      <div>正確字數<b id="r-correct"></b></div>
+      <div>錯字數<b id="r-wrong"></b></div>
+      <div>用時<b id="r-time"></b></div>
+      <div>經驗值<b id="r-xp"></b></div>
+    </div>
+    <p id="r-note" class="muted"></p>
+    <div class="row"><button class="gray big" id="r-home">回首頁</button><button class="big" id="r-again">再練一次</button></div>
+  </div>
+</section>
+
+<!-- 休息提醒 -->
+<div id="rest" class="overlay" hidden>
+  <div class="card narrow center-text">
+    <canvas id="rest-pet" width="128" height="128"></canvas>
+    <h1>休息一下吧！</h1>
+    <p>你已經連續練習 40 分鐘了，我也有點累了……<br>站起來動一動、看看遠方，讓眼睛休息一下。</p>
+    <button class="big" id="rest-ok">我休息好了</button>
+  </div>
+</div>
+
+<footer id="version" class="version"></footer>
+
+<script src="../shared/typing.js"></script>
+<script src="sprites.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
