@@ -78,12 +78,12 @@ def identify(src, items, log):
     new.sort(key=os.path.getmtime)
     assigned = {}   # id -> path
     report = []
-    # 有紀錄：用紀錄裡「第一次複製」的順序；沒有紀錄：清單裡還沒有圖的代號。
+    # 有紀錄：用紀錄裡「第一次複製」的順序（已經有圖的代號跳過）；沒有紀錄：清單裡還沒有圖的代號。
     # 依下載時間的先後一張對一張（ChatGPT 生圖要一段時間，常常是複製下一張之後才下載上一張，所以不用時間點硬配）。
     if log:
         seq = []
         for _, iid in log:
-            if iid in by_id and iid not in seq: seq.append(iid)
+            if iid in by_id and iid not in seq and item_key(by_id[iid]) not in known: seq.append(iid)
     else:
         seq = [it['id'] for it in items if item_key(it) not in known]
     for p, iid in zip(new, seq): assigned[iid] = p
