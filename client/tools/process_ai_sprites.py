@@ -169,7 +169,7 @@ def quads(rgba):
     pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
     return [cells[i] for i in pick]
 
-def place(frames_src, scale, mode='big', thr=0.03):
+def place(frames_src, scale, mode='big', thr=0.03, _fit=False):
     """同一張表裡的格子用共同位移放進 F×F，保留原圖的動作位移；整體置中、貼底。"""
     small = []
     for fr in frames_src:
@@ -179,7 +179,10 @@ def place(frames_src, scale, mode='big', thr=0.03):
         x0, y0, x1, y1 = bbox(fr)
         small.append((downsample(fr[y0:y1, x0:x1], scale), x0 * scale, y0 * scale))
     mx0 = min(ox for s, ox, oy in small); mx1 = max(ox + s.shape[1] for s, ox, oy in small)
-    my1 = max(oy + s.shape[0] for s, ox, oy in small)
+    my0 = min(oy for s, ox, oy in small); my1 = max(oy + s.shape[0] for s, ox, oy in small)
+    over = max((mx1 - mx0) / (F - 2), (my1 - my0) / (F - 2))
+    if over > 1 and not _fit:   # 整組超出畫布（例如跳很高、身體很長）：整組縮小到放得下
+        return place(frames_src, scale / over * 0.98, mode, thr, _fit=True)
     dx = (F - (mx1 - mx0)) / 2 - mx0; dy = (F - 2) - my1
     res = []
     for s, ox, oy in small:
@@ -193,6 +196,10 @@ def shift(im, dx, dy):
     c = Image.new('RGBA', im.size); c.paste(im, (dx, dy), im); return c
 def scale_for(rgba, target_h, mode='main'):
     x0, y0, x1, y1 = bbox(keep(rgba, mode)); return target_h / (y1 - y0)
+def scale_for_frames(frames, target_h):
+    """用 4 格主體高度的中位數（避免第 1 格剛好蹲下或跳起來時比例跑掉）。"""
+    hs = [bbox(keep(f, 'main'))[3] - bbox(keep(f, 'main'))[1] for f in frames if (f[..., 3] > 100).any()]
+    return target_h / float(np.median(hs))
 def sheet(frames):
     s = Image.new('RGBA', (F * 2, F * 2))
     for i, f in enumerate(frames): s.paste(f, ((i % 2) * F, (i // 2) * F))
@@ -214,7 +221,7 @@ def build(src_by_key):
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004)
             for a in ('walk', 'happy'):
                 if g(a):
-                    q = quads(load(g(a))); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for(q[0], H), thr=0.004)
+                    q = quads(load(g(a))); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004)
             if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
                 q = quads(load(g('sleep')))
                 if g('idle'):
