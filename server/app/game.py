@@ -70,7 +70,7 @@ def pet_info(pet) -> dict | None:
     }
 
 
-# 注音輸入模式也要練的標點（微軟注音按住 Shift 輸入），要和學生端 PUNCT_KEYS 一致
+# 注音輸入模式也要練的標點（微軟新注音打法：Ctrl+符號鍵），要和學生端 PUNCT_KEYS 一致
 ZHUYIN_PUNCT = "，。？！："
 
 
