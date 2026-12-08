@@ -16,8 +16,11 @@ CHEAT_LIMITS = {
 # 蛋要累積多少經驗值才會孵化（大約打完一首短詩）。快孵化時蛋殼會漸漸出現裂痕。
 HATCH_XP = 20
 
-# 成長階段：等級達到多少進入下一階段（蛋要先完成第一次練習才會孵化）
-STAGES = [("baby", 1), ("teen", 6), ("adult", 15)]
+# 最高等級（滿級之後經驗值照樣累積，但等級不再增加）
+MAX_LEVEL = 15
+
+# 成長階段：每 5 級進化一次。蛋孵化後是 Lv1 幼年期，Lv6 成長期，Lv11 成熟期，Lv15 滿級
+STAGES = [("baby", 1), ("teen", 6), ("adult", 11)]
 STAGE_NAMES = {"egg": "蛋", "baby": "幼年期", "teen": "成長期", "adult": "成熟期"}
 SPECIES = {"chick": "小雞", "cat": "小貓", "dog": "小狗"}
 
@@ -29,7 +32,7 @@ def xp_for_level(level: int) -> int:
 
 def level_from_xp(xp: int) -> int:
     lv = 1
-    while xp >= xp_for_level(lv + 1):
+    while lv < MAX_LEVEL and xp >= xp_for_level(lv + 1):
         lv += 1
     return lv
 
@@ -48,7 +51,8 @@ def pet_info(pet) -> dict | None:
     if pet is None:
         return None
     level = level_from_xp(pet.xp)
-    cur, nxt = xp_for_level(level), xp_for_level(level + 1)
+    cur = xp_for_level(level)
+    nxt = None if level >= MAX_LEVEL else xp_for_level(level + 1)  # 滿級時沒有下一級
     stage = stage_for(level, pet.hatched)
     return {
         "species": pet.species,
@@ -62,6 +66,7 @@ def pet_info(pet) -> dict | None:
         "stage_name": STAGE_NAMES[stage],
         "hatched": pet.hatched,
         "hatch_xp": HATCH_XP,
+        "max_level": MAX_LEVEL,
     }
 
 

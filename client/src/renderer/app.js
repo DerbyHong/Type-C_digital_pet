@@ -164,6 +164,11 @@ function renderHome() {
   drawPet($("#home-pet"), p.species, petVisualStage(p), "idle");
   $("#pet-name").textContent = p.name;
   $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
+  if (p.level_xp_next == null) { // 滿級
+    $("#xp-fill").style.width = "100%";
+    $("#xp-text").textContent = `經驗值 ${p.xp}，已經是最高等級 Lv.${p.level}！`;
+    return;
+  }
   const span = p.level_xp_next - p.level_xp_start;
   $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
   $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;

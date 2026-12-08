@@ -35,9 +35,10 @@ function render() {
   if (!pet) return;
   player.set(pet.species, petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
-  const span = pet.level_xp_next - pet.level_xp_start;
-  document.getElementById("xpbar").style.width = `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
-  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（下一級 ${pet.level_xp_next}）\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
+  const max = pet.level_xp_next == null;
+  const span = max ? 1 : pet.level_xp_next - pet.level_xp_start;
+  document.getElementById("xpbar").style.width = max ? "100%" : `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
+  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（${max ? "已滿級" : `下一級 ${pet.level_xp_next}`}）\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
 }
 
 let bubbleTimer;

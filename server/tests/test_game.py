@@ -6,9 +6,13 @@ def test_levels():
     assert level_from_xp(99) == 1
     assert level_from_xp(100) == 2
     assert level_from_xp(xp_for_level(15)) == 15
+    assert level_from_xp(10**7) == 15  # 最高 15 級
     assert stage_for(1, False) == "egg"
     assert stage_for(1, True) == "baby"
+    assert stage_for(5, True) == "baby"
     assert stage_for(6, True) == "teen"
+    assert stage_for(10, True) == "teen"
+    assert stage_for(11, True) == "adult"
     assert stage_for(15, True) == "adult"
 
 
