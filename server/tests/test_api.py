@@ -23,10 +23,18 @@ def test_student_flow(client, admin):
             "started_at": "2026-12-07T09:00:00+08:00", "duration_sec": 90, "correct_units": 18,
             "wrong_units": 2, "minutes": [{"correct": 12}, {"correct": 6}], "mistakes": ["霜", "鄉"]}
     r = client.post("/api/practice", json=body, headers=s).json()
+    # 36 點：20 點拿去孵蛋，剩下 16 顆變成飼料
     assert r["xp_awarded"] == 36 and r["hatched_now"] and r["pet"]["stage"] == "baby"
+    assert (r["egg_xp"], r["food_awarded"], r["pet"]["xp"], r["pet"]["food"]) == (20, 16, 20, 16)
     # 補傳重複送出不會重複加分
     r2 = client.post("/api/practice", json=body, headers=s).json()
-    assert r2["duplicate"] and r2["pet"]["xp"] == 36
+    assert r2["duplicate"] and r2["pet"]["food"] == 16
+    # 自己餵飼料才會變成經驗值
+    f = client.post("/api/pet/feed", json={"amount": 10}, headers=s).json()
+    assert (f["fed"], f["pet"]["xp"], f["pet"]["food"]) == (10, 30, 6)
+    f = client.post("/api/pet/feed", json={}, headers=s).json()  # 全部餵完
+    assert (f["fed"], f["pet"]["xp"], f["pet"]["food"]) == (6, 36, 0)
+    assert client.post("/api/pet/feed", json={}, headers=s).status_code == 400  # 沒飼料了
 
     # 打太少還不會孵化
     s2 = make_student(client, admin, "s009")
@@ -36,6 +44,9 @@ def test_student_flow(client, admin):
     assert not r["hatched_now"] and r["pet"]["stage"] == "egg" and r["pet"]["xp"] == 5
     more = dict(few, client_id="few00002", correct_units=15, minutes=[{"correct": 15, "keys": 60}])
     assert client.post("/api/practice", json=more, headers=s2).json()["hatched_now"]
+    egg = make_student(client, admin, "s010")
+    client.post("/api/pet", json={"species": "dog"}, headers=egg)
+    assert client.post("/api/pet/feed", json={}, headers=egg).status_code == 400  # 蛋不會吃東西
 
     body2 = dict(body, client_id="zhuyin001", mode="zhuyin", minutes=[{"correct": 18, "keys": 60}])
     assert client.post("/api/practice", json=body2, headers=s).json()["xp_awarded"] == 18
@@ -44,6 +55,7 @@ def test_student_flow(client, admin):
                 minutes=[{"correct": 22, "keys": 80}])
     r = client.post("/api/practice", json=done, headers=s).json()
     assert (r["xp_awarded"], r["bonus_xp"]) == (34, 12)
+    assert r["pet"]["food"] == 18 + 34 and r["pet"]["xp"] == 36  # 沒餵之前經驗值不變
 
     bad = dict(body, client_id="bad00001", mode="letter")
     assert client.post("/api/practice", json=bad, headers=s).status_code == 400
@@ -150,3 +162,41 @@ def test_excel_templates_round_trip(client, admin):
     assert res["created"] == 3 and not res["errors"]
     _, d = login(client, "t301", "t301")
     assert d["user"]["teacher_classes"] == ["301", "302"]
+
+
+def test_rename_and_adopt_unlocks(client, admin):
+    from app.db import SessionLocal
+    from app.models import User
+
+    s = make_student(client, admin, "s020")
+    client.post("/api/pet", json={"species": "chick"}, headers=s)
+    assert client.put("/api/pet/name", json={"name": "阿黃"}, headers=s).status_code == 400  # Lv2 才能取名
+    assert client.post("/api/pet/adopt", json={"species": "cat"}, headers=s).status_code == 400
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="s020").one()
+        u.pet.hatched, u.pet.xp, u.pet.food = True, 100, 5
+        db.commit()
+    assert client.put("/api/pet/name", json={"name": "阿黃"}, headers=s).json()["name"] == "阿黃"
+    assert client.post("/api/pet/adopt", json={"species": "cat"}, headers=s).status_code == 400  # 還沒 15 級
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="s020").one()
+        u.pet.xp = 10500
+        db.commit()
+    r = client.post("/api/pet/adopt", json={"species": "cat", "name": "咪咪"}, headers=s).json()
+    assert r["pet"]["stage"] == "egg" and r["pet"]["name"] == "咪咪" and r["pet"]["food"] == 5
+    assert [(a["name"], a["xp"]) for a in r["album"]] == [("阿黃", 10500)]
+    assert client.get("/api/auth/me", headers=s).json()["album"][0]["species"] == "chick"
+
+
+def test_admin_pet_test_tools(client, admin):
+    s = make_student(client, admin, "s030")
+    client.post("/api/pet", json={"species": "dog"}, headers=s)
+    uid = client.get("/api/auth/me", headers=s).json()["id"]
+    assert client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 7}, headers=s).status_code == 403
+    p = client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 7, "add_food": 50}, headers=admin).json()
+    assert (p["level"], p["stage"], p["food"]) == (7, "teen", 50)
+    p = client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 0}, headers=admin).json()
+    assert p["stage"] == "egg" and p["xp"] == 0
+    assert client.delete(f"/api/admin/users/{uid}/pet", headers=admin).json()["ok"]
+    assert client.get("/api/auth/me", headers=s).json()["pet"] is None
+    assert client.post("/api/pet", json={"species": "cat"}, headers=s).json()["stage"] == "egg"

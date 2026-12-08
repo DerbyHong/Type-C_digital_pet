@@ -33,6 +33,8 @@ api.on("state", (s) => {
   state = s; updatePending();
   // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
   if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  // 寵物被管理者刪除了：回到選寵物畫面
+  if (s.user && !s.user.pet && !current && !adopting) { route(); return; }
   if ($("#s-home").classList.contains("active")) renderHome();
 });
 function leavePractice() {
@@ -139,13 +141,75 @@ $$(".pet-card").forEach((b) => (b.onclick = () => {
   $("#choose-form button").disabled = false;
   drawPet($("canvas", b), pickedSpecies, "baby", "happy");
 }));
+let adopting = false; // Lv15 領養第二隻寵物時，也用這個畫面選
 $("#choose-form").onsubmit = async (e) => {
   e.preventDefault();
   try {
-    const pet = await api.invoke("choose-pet", { species: pickedSpecies, name: e.target.name.value.trim() });
-    state.user.pet = pet; route();
+    if (adopting) {
+      const res = await api.invoke("adopt-pet", { species: pickedSpecies });
+      state.user.pet = res.pet; state.user.album = res.album; adopting = false;
+    } else {
+      state.user.pet = await api.invoke("choose-pet", { species: pickedSpecies });
+    }
+    route();
   } catch (err) { formError(e.target, err.message); }
 };
+function showAdopt() {
+  adopting = true; pickedSpecies = null;
+  $$(".pet-card").forEach((x) => x.classList.remove("selected"));
+  $("#choose-form button").disabled = true;
+  $("#choose-title").textContent = `${state.user.pet.name}已經長大了！再領養一隻新寵物吧`;
+  show("choose");
+}
+
+// ---------- 等級解鎖 ----------
+$("#rename-btn").onclick = () => {
+  $("#rename-form").hidden = false; $("#rename-btn").hidden = true;
+  $("#rename-form").name.value = state.user.pet.name; $("#rename-form").name.focus();
+};
+$("#rename-cancel").onclick = () => { $("#rename-form").hidden = true; renderHome(); };
+$("#rename-form").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    state.user.pet = await api.invoke("rename-pet", e.target.name.value.trim());
+    e.target.hidden = true; renderHome();
+    api.invoke("pet-say", { text: `我叫${state.user.pet.name}！謝謝你幫我取名字！`, mood: "happy" });
+  } catch (err) { formError(e.target, err.message); }
+};
+$("#adopt-btn").onclick = showAdopt;
+const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" }];
+const bgKey = () => `practiceBg:${state.user.username}`;
+function practiceBg() {
+  const id = localStorage.getItem(bgKey()) || "none";
+  const b = BACKGROUNDS.find((x) => x.id === id);
+  return b && (!b.unlock || T.unlocked(state.user.pet, b.unlock)) ? id : "none";
+}
+function renderUnlocks(p) {
+  const next = T.nextUnlock(p);
+  const got = p.hatched ? T.UNLOCKS.filter((u) => u.level <= p.level).length : 0;
+  $("#unlock-next").innerHTML = next
+    ? `🔓 已解鎖 ${got}/${T.UNLOCKS.length}・下一個：<b>Lv.${next.level} ${esc(next.name)}</b>`
+    : `🏆 全部 ${T.UNLOCKS.length} 個都解鎖了！`;
+  $("#unlock-list").innerHTML = T.UNLOCKS.map((u) => {
+    const ok = p.hatched && p.level >= u.level;
+    return `<li class="${ok ? "" : "locked"}">${ok ? "✅" : "🔒"} Lv.${u.level} ${esc(u.name)}${ok ? `<br><small class="muted">${esc(u.desc)}</small>` : ""}</li>`;
+  }).join("");
+  $("#rename-btn").hidden = !T.unlocked(p, "rename") || !$("#rename-form").hidden;
+  const bgOk = T.unlocked(p, "bg-grass");
+  $("#bg-box").hidden = !bgOk;
+  if (bgOk) {
+    const cur = practiceBg();
+    $("#bg-choices").innerHTML = BACKGROUNDS.map((b) => b.unlock && !T.unlocked(p, b.unlock)
+      ? `<button disabled>🔒 ${esc(b.name)}</button>`
+      : `<button data-bg="${b.id}" class="${cur === b.id ? "selected" : ""}">${esc(b.name)}</button>`).join("");
+    $$("#bg-choices button[data-bg]").forEach((b) => (b.onclick = () => { localStorage.setItem(bgKey(), b.dataset.bg); renderUnlocks(p); }));
+  }
+  $("#adopt-btn").hidden = !T.unlocked(p, "adopt");
+  const album = state.user.album || [];
+  $("#album").hidden = !album.length;
+  $("#album").innerHTML = `<b>📖 寵物相簿</b><br>${album.map((a, i) => `<canvas width="48" height="48" data-i="${i}"></canvas> ${esc(a.name)}（${esc(a.species_name)}）`).join("<br>")}`;
+  $$("#album canvas").forEach((c) => drawPet(c, album[+c.dataset.i].species, "adult", "idle"));
+}
 
 // ---------- 首頁 ----------
 $("#logout").onclick = () => api.invoke("logout");
@@ -172,6 +236,11 @@ function renderHome() {
     $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
     $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
   }
+  renderUnlocks(p);
+  const food = p.hatched ? p.food || 0 : 0;
+  $("#feed-box").hidden = !food;
+  $("#food-n").textContent = food;
+  $("#feed-all").hidden = food <= 10;
   const guide = $("#guide");
   guide.hidden = p.stage !== "egg";
   const left = Math.max(0, (p.hatch_xp || 20) - p.xp);
@@ -255,6 +324,10 @@ function startPractice(text, mode) {
   };
   $("#p-title").textContent = `${text.title}（${MODES[lang].find((m) => m.id === mode).name}）`;
   $("#p-warn").hidden = true;
+  const p = state.user && state.user.pet;
+  $("#p-xp-label").textContent = p && p.stage === "egg" ? "🥚 孵蛋" : "🥣 飼料";
+  $("#s-practice").classList.remove("bg-grass", "bg-stars");
+  if (practiceBg() !== "none") $("#s-practice").classList.add(`bg-${practiceBg()}`);
   const body = $("#p-body");
   if (mode === "zhuyin") setupZhuyin(body);
   else if (mode === "letter") setupLetter(body);
@@ -439,7 +512,7 @@ function petLine(acc, res) {
   if (res.hatched_now) return "哇！我孵出來了！謝謝你！以後也要一起練習喔！";
   if (res.pet && res.pet.stage === "egg") return "蛋殼裂開了一點……再多打一些字，我就快出來了！";
   if (res.stage_up) return "你看你看！我長大了！";
-  if (res.level_up) return "升級了！我覺得自己變強了！";
+  if (res.food_awarded) return `你幫我賺到 ${res.food_awarded} 顆飼料！快餵我吃吧！`;
   if (res.flagged) return "剛剛好像打得太快了……我們慢慢來，打對比較重要喔。";
   if (acc >= 95) return "好厲害！幾乎全部都打對了！";
   if (acc >= 80) return "打得很好！再練幾次會更厲害喔！";
@@ -455,13 +528,17 @@ function showResult(c, duration, res, before) {
   $("#r-wrong").textContent = c.wrong;
   $("#r-time").textContent = `${Math.floor(duration / 60)} 分 ${Math.round(duration % 60)} 秒`;
   let xp, note = "";
-  if (res.offline) { xp = `+${T.xpFor(c.mode, c.correct) + (c.completed ? T.completionBonus(c.mode, c.units) : 0)}?`; note = "現在連不上學校伺服器，紀錄已經先存在這台電腦，網路恢復後會自動上傳。"; }
+  $("#r-xp-label").textContent = before.stage === "egg" ? "孵蛋＋飼料" : "得到飼料";
+  $("#r-feed").hidden = !(res.pet && res.pet.hatched && res.pet.food > 0);
+  $("#r-feed").textContent = `🥣 餵${pet.name}吃飼料（${(res.pet && res.pet.food) || 0} 顆）`;
+  if (res.offline) { xp = `🥣+${T.xpFor(c.mode, c.correct) + (c.completed ? T.completionBonus(c.mode, c.units) : 0)}?`; note = "現在連不上學校伺服器，紀錄已經先存在這台電腦，網路恢復後會自動上傳。"; }
   else if (res.error) { xp = "—"; note = `紀錄上傳失敗：${res.error}`; }
   else {
-    xp = `+${res.xp_awarded}`;
-    if (res.bonus_xp) note = `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已算在經驗值裡）。`;
-    else if (c.mode === "zhuyin") note = "每打對一個字或標點就有 1 點經驗值，整篇打完還有額外獎勵喔！";
-    else if (c.mode !== "text") note = "字母輸入模式的經驗值是文字輸入模式的一半。";
+    xp = res.egg_xp ? `🥚+${res.egg_xp}${res.food_awarded ? ` 🥣+${res.food_awarded}` : ""}` : `🥣+${res.food_awarded ?? res.xp_awarded}`;
+    if (res.bonus_xp) note = `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已經算在裡面）。`;
+    else if (c.mode === "zhuyin") note = "每打對一個字或標點就有 1 顆飼料，整篇打完還有額外獎勵喔！";
+    else if (c.mode !== "text") note = "字母輸入模式得到的飼料是文字輸入模式的一半。";
+    if (res.food_awarded) note += " 飼料要餵給寵物吃，才會變成經驗值喔！（按下面的按鈕，或在桌面寵物上按右鍵）";
     const speed = (res.flag_reasons || []).filter((r) => r.includes("分鐘"));
     if (speed.length) note += ` ⚠️ ${speed.join("；")}，那幾分鐘不算經驗值。`;
     if (c.pasteBlocked) note += ` ✋ 有 ${c.pasteBlocked} 次貼上被擋下來了，要自己打字喔。`;
@@ -473,6 +550,11 @@ function showResult(c, duration, res, before) {
   api.invoke("pet-say", { text: line, mood: "happy" });
   show("result");
 }
+// 餵飼料：交給桌面上的寵物去吃（會有吃東西的動畫，吃完才加經驗值）
+const feedPet = (amount) => api.invoke("pet-act", { a: "eat", arg: amount });
+$("#feed-10").onclick = () => feedPet(10);
+$("#feed-all").onclick = () => feedPet(null);
+$("#r-feed").onclick = () => { feedPet(null); $("#r-feed").hidden = true; };
 $("#r-home").onclick = () => { current = null; renderHome(); show("home"); };
 $("#r-again").onclick = () => startPractice(current.text, current.mode);
 

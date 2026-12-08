@@ -37,6 +37,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     pet: Mapped["Pet | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    album: Mapped[list["PetAlbum"]] = relationship(cascade="all, delete-orphan", order_by="PetAlbum.id")
 
     def classes(self) -> list[str]:
         return [c.strip() for c in self.teacher_classes.split(",") if c.strip()]
@@ -51,9 +52,22 @@ class Pet(Base):
     name: Mapped[str] = mapped_column(String(20), default="")
     xp: Mapped[int] = mapped_column(Integer, default=0)
     hatched: Mapped[bool] = mapped_column(Boolean, default=False)
+    food: Mapped[int] = mapped_column(Integer, default=0)  # 還沒餵的飼料（1 顆 = 1 點經驗值）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     user: Mapped[User] = relationship(back_populates="pet")
+
+
+class PetAlbum(Base):
+    """滿 15 級後領養新寵物時，原本的寵物「畢業」放進寵物相簿。"""
+    __tablename__ = "pet_album"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    species: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str] = mapped_column(String(20), default="")
+    xp: Mapped[int] = mapped_column(Integer, default=0)
+    graduated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class Text_(Base):

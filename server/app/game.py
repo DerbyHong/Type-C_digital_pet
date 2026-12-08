@@ -22,6 +22,9 @@ MAX_LEVEL = 15
 # 成長階段：每 5 級進化一次。蛋孵化後是 Lv1 幼年期，Lv6 成長期，Lv11 成熟期，Lv15 滿級
 STAGES = [("baby", 1), ("teen", 6), ("adult", 11)]
 STAGE_NAMES = {"egg": "蛋", "baby": "幼年期", "teen": "成長期", "adult": "成熟期"}
+# 伺服器要把關的解鎖（其他解鎖只影響學生端畫面，清單在 client/src/shared/unlocks.js）
+RENAME_LEVEL = 2   # Lv2 可以幫寵物取名
+ADOPT_LEVEL = 15   # Lv15 可以領養第二隻寵物
 SPECIES = {"chick": "小雞", "cat": "小貓", "dog": "小狗"}
 
 
@@ -47,6 +50,11 @@ def stage_for(level: int, hatched: bool) -> str:
     return stage
 
 
+def album_info(user) -> list[dict]:
+    return [{"species": a.species, "species_name": SPECIES.get(a.species, a.species), "name": a.name,
+             "xp": a.xp, "graduated_at": a.graduated_at.isoformat()} for a in user.album]
+
+
 def pet_info(pet) -> dict | None:
     if pet is None:
         return None
@@ -67,6 +75,7 @@ def pet_info(pet) -> dict | None:
         "hatched": pet.hatched,
         "hatch_xp": HATCH_XP,
         "max_level": MAX_LEVEL,
+        "food": pet.food or 0,
     }
 
 

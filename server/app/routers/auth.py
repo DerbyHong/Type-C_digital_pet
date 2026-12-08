@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..game import pet_info
+from ..game import album_info, pet_info
 from ..models import User
 from ..security import (HINT_QUESTIONS, check_secret, current_user, hash_secret, make_token,
                         normalize_answer)
@@ -24,6 +24,7 @@ def user_payload(user: User) -> dict:
         "must_change_password": user.must_change_password,
         "has_hint": user.hint_question_id is not None,
         "pet": pet_info(user.pet),
+        "album": album_info(user),
     }
 
 

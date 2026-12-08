@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import HATCH_XP, SPECIES, VALID_MODES, completion_bonus, pet_info, score, text_units
-from ..models import Pet, PracticeSession, Text_, User, to_utc_naive
+from ..game import ADOPT_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
+from ..models import Pet, PetAlbum, PracticeSession, Text_, User, now, to_utc_naive
 from ..security import ready_user
 
 router = APIRouter(prefix="/api", tags=["student"])
@@ -54,6 +54,8 @@ class PetRename(BaseModel):
 def rename_pet(body: PetRename, user: User = Depends(ready_user), db: Session = Depends(get_db)):
     if not user.pet:
         raise HTTPException(400, "你還沒有寵物")
+    if not user.pet.hatched or pet_info(user.pet)["level"] < RENAME_LEVEL:
+        raise HTTPException(400, f"寵物升到 Lv.{RENAME_LEVEL} 才可以取名喔")
     user.pet.name = body.name.strip()
     db.commit()
     return pet_info(user.pet)
@@ -117,18 +119,72 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     db.add(session)
     before = pet_info(user.pet)
     hatched_now = False
-    user.pet.xp += xp
-    if not user.pet.hatched and user.pet.xp >= HATCH_XP:
-        user.pet.hatched = True
-        hatched_now = True
+    # 練習得到的是「飼料」，要學生自己餵給寵物才會變成經驗值。
+    # 還是蛋的時候，先拿來孵蛋（蛋不會吃東西），孵化後多出來的變成飼料。
+    pet = user.pet
+    to_egg = 0
+    if not pet.hatched:
+        to_egg = min(xp, max(0, HATCH_XP - pet.xp))
+        pet.xp += to_egg
+        if pet.xp >= HATCH_XP:
+            pet.hatched = True
+            hatched_now = True
+    food = xp - to_egg
+    pet.food = (pet.food or 0) + food
     db.commit()
     after = pet_info(user.pet)
     return {
         "xp_awarded": xp, "bonus_xp": bonus, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
+        "egg_xp": to_egg, "food_awarded": food,
         "pet": after, "hatched_now": hatched_now,
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,
     }
+
+
+@router.post("/pet/adopt")
+def adopt_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """寵物滿 15 級：牠畢業放進寵物相簿，再領養一顆新的蛋。還沒餵完的飼料留給新寵物。"""
+    pet = user.pet
+    if not pet:
+        raise HTTPException(400, "你還沒有寵物")
+    if pet_info(pet)["level"] < ADOPT_LEVEL:
+        raise HTTPException(400, f"寵物升到 Lv.{ADOPT_LEVEL} 才可以領養第二隻寵物喔")
+    if body.species not in SPECIES:
+        raise HTTPException(400, "請選小雞、小貓或小狗")
+    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp))
+    pet.species = body.species
+    pet.name = body.name.strip() or SPECIES[body.species]
+    pet.xp = 0
+    pet.hatched = False
+    pet.created_at = now()
+    db.commit()
+    return {"pet": pet_info(pet), "album": album_info(user)}
+
+
+class FeedIn(BaseModel):
+    amount: int | None = Field(default=None, ge=1)  # 不填 = 全部餵完
+
+
+@router.post("/pet/feed")
+def feed_pet(body: FeedIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """把飼料餵給寵物，飼料變成經驗值。"""
+    pet = user.pet
+    if not pet:
+        raise HTTPException(400, "你還沒有寵物")
+    if not pet.hatched:
+        raise HTTPException(400, "蛋還不會吃東西，先打字讓牠孵出來吧！")
+    have = pet.food or 0
+    if have <= 0:
+        raise HTTPException(400, "沒有飼料了，去打字賺飼料吧！")
+    amount = have if body.amount is None else min(body.amount, have)
+    before = pet_info(pet)
+    pet.food = have - amount
+    pet.xp += amount
+    db.commit()
+    after = pet_info(pet)
+    return {"fed": amount, "pet": after,
+            "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"]}
 
 
 @router.get("/practice/recent")

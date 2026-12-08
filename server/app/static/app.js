@@ -132,6 +132,7 @@ async function renderStudent(id) {
       <div>寵物<b>${p ? `${esc(p.name)}・${esc(p.species_name)}` : "尚未領養"}</b></div>
       <div>等級<b>${p ? `Lv.${p.level}（${esc(p.stage_name)}）` : "—"}</b></div>
       <div>經驗值<b>${p ? p.xp : 0}</b></div>
+      <div>還沒餵的飼料<b>${p ? p.food || 0 : 0}</b></div>
       <div>練習次數<b>${d.sessions.length}</b></div>
     </div>
     <div class="row" style="margin-top:16px">
@@ -139,6 +140,18 @@ async function renderStudent(id) {
       ${d.locked ? `<button class="green" id="unlock">解除鎖定</button>` : ""}
       <button class="gray" id="reset">重設密碼</button>
     </div></div>
+    ${me.role === "admin" ? `<div class="card devtools"><h2 style="margin-top:0">🛠 測試工具（只有管理者看得到）</h2>
+      <p class="muted">測試用：直接改這位學生的寵物。學生端打開練習視窗或重新登入就會看到變化。</p>
+      ${p ? `<div class="row">
+        <div><label>直接設定等級</label><select id="t-level">${Array.from({ length: 16 }, (_, i) => `<option value="${i}" ${p.hatched && p.level === i ? "selected" : ""}>${i === 0 ? "變回蛋" : `Lv.${i}`}</option>`).join("")}</select></div>
+        <button id="t-setlv">設定等級</button>
+        <div><label>直接設定經驗值</label><input id="t-xp" type="number" min="0" value="${p.xp}"></div>
+        <button id="t-setxp">設定經驗值</button>
+        <div><label>給飼料（顆，可填負數）</label><input id="t-food" type="number" value="100"></div>
+        <button id="t-addfood">給飼料</button>
+      </div>` : `<p>這位學生目前沒有寵物，學生端打開程式會重新選寵物。</p>`}
+      <div class="row" style="margin-top:12px"><button class="red" id="t-delpet">刪除寵物（連寵物相簿）</button></div>
+    </div>` : ""}
     <h2>最近 8 週正確字數</h2><div class="card"><div class="bars">${d.weekly.map((w) => `<div><small>${w.correct}</small><span style="height:${Math.round((w.correct / max) * 100)}px"></span>${w.week}</div>`).join("")}</div></div>
     <h2>常打錯的字或按鍵</h2><div class="card">${d.common_mistakes.length ? d.common_mistakes.map((m) => `<span class="tag" style="font-size:16px;margin:3px">${esc(m.item)} × ${m.count}</span>`).join("") : `<span class="muted">還沒有紀錄</span>`}</div>
     <h2>練習紀錄</h2><div id="tbl" style="overflow:auto"></div>`;
@@ -146,13 +159,22 @@ async function renderStudent(id) {
     { key: "started_at", label: "日期" }, { key: "language", label: "語言" }, { key: "mode", label: "模式" },
     { key: "title", label: "文章" }, { key: "correct", label: "正確" }, { key: "wrong", label: "錯誤" },
     { key: "duration_sec", label: "用時", render: (r) => `${Math.floor(r.duration_sec / 60)} 分 ${r.duration_sec % 60} 秒` },
-    { key: "xp", label: "經驗值" },
+    { key: "xp", label: "獲得點數" },
     { label: "反作弊", render: (r) => r.flagged || r.flag_reasons.length ? `<span class="tag warn" title="${esc(r.flag_reasons.join("\n"))}">${esc(r.flag_reasons.join("；"))}</span>` : "" },
   ], d.sessions);
   document.getElementById("reset").onclick = async () => {
     if (!confirm(`要把 ${d.username} 的密碼重設成學號嗎？學生登入後要重新設定密碼。`)) return;
     toast((await api(`/api/staff/students/${id}/reset-password`, { method: "POST" })).message); renderStudent(id);
   };
+  const petTest = async (json) => { await api(`/api/admin/users/${id}/pet-test`, { json }); toast("已更新寵物"); renderStudent(id); };
+  const on = (elId, fn) => { const el = document.getElementById(elId); if (el) el.onclick = fn; };
+  on("t-setlv", () => petTest({ level: +document.getElementById("t-level").value }));
+  on("t-setxp", () => petTest({ xp: +document.getElementById("t-xp").value }));
+  on("t-addfood", () => petTest({ add_food: +document.getElementById("t-food").value }));
+  on("t-delpet", async () => {
+    if (!confirm(`確定要刪除 ${d.username} 的寵物嗎？（練習紀錄會保留）`)) return;
+    await api(`/api/admin/users/${id}/pet`, { method: "DELETE" }); toast("已刪除寵物"); renderStudent(id);
+  });
   const ul = document.getElementById("unlock");
   if (ul) ul.onclick = async () => { await api(`/api/staff/students/${id}/unlock`, { method: "POST" }); toast("已解除鎖定"); renderStudent(id); };
 }
