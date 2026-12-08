@@ -162,6 +162,30 @@ function showAdopt() {
   show("choose");
 }
 
+// ---------- 限時任務 ----------
+const questWrong = {};
+function renderQuests() {
+  const qs = state.quests || [];
+  $("#quest-box").hidden = !qs.length;
+  $("#quest-list").innerHTML = qs.map((q) => `<div class="quest">
+      <div class="qt">${esc(q.title)}</div>
+      ${q.desc ? `<div>${esc(q.desc)}</div>` : ""}
+      ${q.question ? `<div>${esc(q.question)}</div><div class="qopts">${q.options.map((o, i) => `<button class="gray" data-q="${q.id}" data-c="${i}">${esc(o)}</button>`).join("")}</div>${questWrong[q.id] ? `<div class="qwrong">不對喔，再想想看！</div>` : ""}` : ""}
+      ${q.target > 1 ? `<div class="qbar"><span style="width:${Math.round((q.progress / q.target) * 100)}%"></span></div><div class="qm">${q.progress} / ${q.target}</div>` : ""}
+      <div class="qm">完成可得 🥣${q.reward} 顆・還有 ${q.days_left} 天</div>
+    </div>`).join("");
+  $$("#quest-list [data-q]").forEach((b) => (b.onclick = async () => {
+    const id = +b.dataset.q;
+    try {
+      const r = await api.invoke("quest-answer", { id, choice: +b.dataset.c });
+      questWrong[id] = !r.correct;
+      renderQuests();
+    } catch (err) { info(err.message); }
+  }));
+  $("#hide-pet").textContent = state.petHidden ? "🐾 叫出桌面寵物" : "🙈 隱藏桌面寵物";
+}
+$("#hide-pet").onclick = () => api.invoke("set-pet-hidden", !state.petHidden);
+
 // ---------- 等級解鎖 ----------
 $("#rename-btn").onclick = () => {
   $("#rename-form").hidden = false; $("#rename-btn").hidden = true;
@@ -237,6 +261,7 @@ function renderHome() {
     $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
   }
   renderUnlocks(p);
+  renderQuests();
   const food = p.hatched ? p.food || 0 : 0;
   $("#feed-box").hidden = !food;
   $("#food-n").textContent = food;
@@ -535,9 +560,10 @@ function showResult(c, duration, res, before) {
   else if (res.error) { xp = "—"; note = `紀錄上傳失敗：${res.error}`; }
   else {
     xp = res.egg_xp ? `🥚+${res.egg_xp}${res.food_awarded ? ` 🥣+${res.food_awarded}` : ""}` : `🥣+${res.food_awarded ?? res.xp_awarded}`;
-    if (res.bonus_xp) note = `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已經算在裡面）。`;
-    else if (c.mode === "zhuyin") note = "每打對一個字或標點就有 1 顆飼料，整篇打完還有額外獎勵喔！";
-    else if (c.mode !== "text") note = "字母輸入模式得到的飼料是文字輸入模式的一半。";
+    if (res.quests_done && res.quests_done.length) note += `📜 完成限時任務：${res.quests_done.map((d) => `${d.title}（🥣+${d.reward}）`).join("、")}！ `;
+    if (res.bonus_xp) note += `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已經算在裡面）。`;
+    else if (c.mode === "zhuyin") note += "每打對一個字或標點就有 1 顆飼料，整篇打完還有額外獎勵喔！";
+    else if (c.mode !== "text") note += "字母輸入模式得到的飼料是文字輸入模式的一半。";
     if (res.food_awarded) note += " 飼料要餵給寵物吃，才會變成經驗值喔！（按下面的按鈕，或在桌面寵物上按右鍵）";
     const speed = (res.flag_reasons || []).filter((r) => r.includes("分鐘"));
     if (speed.length) note += ` ⚠️ ${speed.join("；")}，那幾分鐘不算經驗值。`;

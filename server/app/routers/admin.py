@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..game import HATCH_XP, MAX_LEVEL, pet_info, text_units, xp_for_level
-from ..models import Text_, User
+from .. import quests as Q
+from ..models import Quest, Text_, User
 from ..security import admin_user, hash_secret
 from ..zhuyin import annotate
 from .staff import reset_password
@@ -141,6 +142,22 @@ def delete_pet(user_id: int, _: User = Depends(admin_user), db: Session = Depend
     u.album.clear()
     db.commit()
     return {"ok": True}
+
+
+@router.post("/users/{user_id}/quest-test")
+def quest_test(user_id: int, body: dict, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """測試用：add 新增一個限時任務（不用等一天）、clear 清除這位學生所有限時任務紀錄。"""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(404, "找不到這個帳號")
+    if body.get("action") == "clear":
+        for q in db.scalars(select(Quest).where(Quest.user_id == u.id)):
+            db.delete(q)
+    else:
+        if not Q.add_quest(db, u):
+            raise HTTPException(400, f"已經有 {Q.MAX_ACTIVE} 個限時任務了")
+    db.commit()
+    return [Q.quest_info(q) for q in Q.active_quests(db, u)]
 
 
 def read_table(upload: UploadFile) -> list[list[str]]:
