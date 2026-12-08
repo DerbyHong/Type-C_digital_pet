@@ -18,7 +18,7 @@
 - 蛋：初始圖做待機/開心/睡覺；裂痕 1～3 優先用 E1～E3 的圖，沒有的話用舊的孵化動畫表前 3 格。
 - 只輸出有原圖的項目，沒有原圖的不會覆蓋（佔位圖保留）。
 """
-import sys, os, re, json, shutil, argparse
+import sys, os, re, json, shutil, argparse, hashlib
 from PIL import Image, ImageDraw
 import numpy as np
 from scipy import ndimage
@@ -71,6 +71,10 @@ def identify(src, items, log):
         for name in sorted(os.listdir(sdir)):
             m = re.match(r'^([A-Z]\d+)\.png$', name)
             if m and m.group(1) in ids: known[item_key(by_id[m.group(1)])] = os.path.join(sdir, name)
+    # 已經整理過的原圖（內容和 已整理/ 裡某張一樣）不再當新圖
+    digest = lambda p: hashlib.sha1(open(p, 'rb').read()).hexdigest()
+    done = {digest(p) for p in known.values() if os.path.dirname(p) == sdir}
+    new = [p for p in new if digest(p) not in done]
     new.sort(key=os.path.getmtime)
     assigned = {}   # id -> path
     report = []
