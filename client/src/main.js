@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage } = require
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { unlocked, UNLOCKS } = require("./shared/unlocks.js");
 
 app.setAppUserModelId("tw.edu.typec.client");
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -257,6 +258,18 @@ const handlers = {
     if (tray) tray.rebuild();
     return res;
   },
+  "rename-pet": async (name) => {
+    const pet = await call("PUT", "/api/pet/name", { name });
+    session.user.pet = pet;
+    broadcast();
+    return pet;
+  },
+  "adopt-pet": async (body) => {
+    const res = await call("POST", "/api/pet/adopt", body);
+    session.user.pet = res.pet; session.user.album = res.album;
+    broadcast();
+    return res;
+  },
   "pet-act": ({ a, arg }) => { if (petWin) petWin.webContents.send("pet:act", { a, arg }); },
   "pet-say": ({ text, mood }) => say(text, mood),
   "pet-live": (xp) => { if (petWin) petWin.webContents.send("pet:live", xp); },
@@ -268,16 +281,26 @@ const handlers = {
     showMain();
     return true;
   },
-  "pet-menu": ({ sleeping }) => {
+  "pet-menu": ({ sleeping, hat, scarf }) => {
     if (!petWin) return;
     const act = (a, arg) => () => petWin.webContents.send("pet:act", { a, arg });
     const pet = session && session.user.pet;
     const food = pet && pet.hatched ? pet.food || 0 : 0;
+    // 還沒解鎖的功能也列出來（灰色），讓學生知道升到幾級可以玩
+    const lv = (id) => UNLOCKS.find((u) => u.id === id).level;
+    const item = (id, label, click, extra = {}) => unlocked(pet, id)
+      ? { label, click, ...extra }
+      : { label: `🔒 ${label}（Lv.${lv(id)} 解鎖）`, enabled: false };
     Menu.buildFromTemplate([
       { label: food ? `🥣 餵飼料（還有 ${food} 顆）` : "🥣 餵飼料（沒有飼料，去打字賺飼料吧）", enabled: food > 0, click: act("eat", 10) },
       ...(food > 10 ? [{ label: `🥣 一次餵完 ${food} 顆`, click: act("eat", null) }] : []),
       { label: "摸摸牠", click: act("pet") },
-      { label: "給牠吃點心", click: act("feed") },
+      { label: "點心", submenu: [item("cookie", "🍪 小餅乾", act("cookie")), item("cake", "🍰 蛋糕", act("cake"))] },
+      { label: "動作", submenu: [item("spin", "轉圈圈", act("spin")), item("dance", "跳舞", act("dance")), item("ball", "⚽ 玩球", act("ball"))] },
+      { label: "配件", submenu: [
+        item("hat", "帽子", act("wear", "hat"), { type: "checkbox", checked: !!hat }),
+        item("scarf", "圍巾", act("wear", "scarf"), { type: "checkbox", checked: !!scarf }),
+      ] },
       sleeping ? { label: "叫醒牠", click: act("wake") } : { label: "讓牠睡一下", click: act("sleep") },
       { type: "separator" },
       ...trayItems(),

@@ -114,3 +114,22 @@ header.top #who { flex: 1; }
 .feed-box .small { font-size: 13px; }
 .feed-box button { padding: 8px 6px; font-size: 15px; }
 button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
+.small-btn { font-size: 14px; padding: 4px 10px; margin-bottom: 6px; }
+.rename-form { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
+.rename-form input { flex: 1 1 100%; margin: 0; }
+.rename-form button { padding: 6px 12px; font-size: 15px; }
+.rename-form .error { flex: 1 1 100%; }
+.unlock-box { margin-top: 12px; text-align: left; font-size: 14px; background: #fff8ea; border-radius: 14px; padding: 8px 12px; }
+.unlock-box p { margin: 2px 0 6px; }
+.unlock-box ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow: auto; }
+.unlock-box li { padding: 2px 0; }
+.unlock-box li.locked { color: #a89a8b; }
+.bg-box { margin-top: 12px; text-align: left; font-size: 14px; }
+.bg-box p { margin: 0 0 6px; font-weight: bold; }
+.bg-box .choices button { padding: 6px 8px; font-size: 14px; }
+.album { margin-top: 12px; font-size: 14px; text-align: left; }
+.album canvas { image-rendering: pixelated; vertical-align: middle; }
+/* 練習背景（Lv8 草原、Lv13 星空） */
+#s-practice.bg-grass { background: url(../../assets/backgrounds/grass.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-stars { background: url(../../assets/backgrounds/stars.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-stars .finger { color: #fff; }

@@ -6,8 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import HATCH_XP, SPECIES, VALID_MODES, completion_bonus, pet_info, score, text_units
-from ..models import Pet, PracticeSession, Text_, User, to_utc_naive
+from ..game import ADOPT_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
+from ..models import Pet, PetAlbum, PracticeSession, Text_, User, now, to_utc_naive
 from ..security import ready_user
 
 router = APIRouter(prefix="/api", tags=["student"])
@@ -54,6 +54,8 @@ class PetRename(BaseModel):
 def rename_pet(body: PetRename, user: User = Depends(ready_user), db: Session = Depends(get_db)):
     if not user.pet:
         raise HTTPException(400, "你還沒有寵物")
+    if not user.pet.hatched or pet_info(user.pet)["level"] < RENAME_LEVEL:
+        raise HTTPException(400, f"寵物升到 Lv.{RENAME_LEVEL} 才可以取名喔")
     user.pet.name = body.name.strip()
     db.commit()
     return pet_info(user.pet)
@@ -138,6 +140,26 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,
     }
+
+
+@router.post("/pet/adopt")
+def adopt_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """寵物滿 15 級：牠畢業放進寵物相簿，再領養一顆新的蛋。還沒餵完的飼料留給新寵物。"""
+    pet = user.pet
+    if not pet:
+        raise HTTPException(400, "你還沒有寵物")
+    if pet_info(pet)["level"] < ADOPT_LEVEL:
+        raise HTTPException(400, f"寵物升到 Lv.{ADOPT_LEVEL} 才可以領養第二隻寵物喔")
+    if body.species not in SPECIES:
+        raise HTTPException(400, "請選小雞、小貓或小狗")
+    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp))
+    pet.species = body.species
+    pet.name = body.name.strip() or SPECIES[body.species]
+    pet.xp = 0
+    pet.hatched = False
+    pet.created_at = now()
+    db.commit()
+    return {"pet": pet_info(pet), "album": album_info(user)}
 
 
 class FeedIn(BaseModel):

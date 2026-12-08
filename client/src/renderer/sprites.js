@@ -33,22 +33,32 @@
     return pet.stage === "egg" ? eggStage(pet.xp + liveXp, pet.hatch_xp || 20) : pet.stage;
   }
 
-  // 找出一張圖第一格裡，最上面有畫東西的那一列（0～1），用來把對話框放在寵物頭頂
-  const topCache = new Map();
-  function contentTop(img) {
-    if (topCache.has(img.src)) return topCache.get(img.src);
+  // 量出一張圖第一格裡寵物的範圍（0～1）：頭頂 top、腳底 bottom、頭的水平中心 headX。
+  // 用來把對話框放在頭頂、把帽子戴在頭上、圍巾圍在脖子。
+  const boxCache = new Map();
+  function contentBox(img) {
+    if (boxCache.has(img.src)) return boxCache.get(img.src);
     const fw = img.width / 2, fh = img.height / 2;
     const c = document.createElement("canvas");
     c.width = fw; c.height = fh;
     const g = c.getContext("2d");
     g.drawImage(img, 0, 0, fw, fh, 0, 0, fw, fh);
-    let top = 0;
+    let box = { top: 0, bottom: 1, headX: 0.5 };
     try {
       const data = g.getImageData(0, 0, fw, fh).data;
-      outer: for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (data[(y * fw + x) * 4 + 3] > 20) { top = y / fh; break outer; }
-    } catch { top = 0; }
-    topCache.set(img.src, top);
-    return top;
+      const solid = (x, y) => data[(y * fw + x) * 4 + 3] > 20;
+      let top = -1, bottom = -1;
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (solid(x, y)) { if (top < 0) top = y; bottom = y; }
+      if (top >= 0) {
+        // 頭的中心：從頭頂往下 1/5 身高內，有畫東西的範圍的中間
+        let minX = fw, maxX = 0;
+        const headRows = Math.max(2, Math.round((bottom - top) / 5));
+        for (let y = top; y <= top + headRows; y++) for (let x = 0; x < fw; x++) if (solid(x, y)) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+        box = { top: top / fh, bottom: (bottom + 1) / fh, headX: (minX + maxX + 1) / 2 / fw };
+      }
+    } catch { /* 讀不到就用預設值 */ }
+    boxCache.set(img.src, box);
+    return box;
   }
 
   class SpritePlayer {
@@ -67,7 +77,8 @@
       if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
       if (this.key !== key) return;
       this.img = img; this.frame = 0;
-      this.contentTop = img ? contentTop(img) : 0;
+      this.box = img ? contentBox(img) : { top: 0, bottom: 1, headX: 0.5 };
+      this.contentTop = this.box.top;
       if (this.onchange) this.onchange();
       clearInterval(this.timer);
       this.draw();

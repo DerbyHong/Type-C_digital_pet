@@ -162,3 +162,27 @@ def test_excel_templates_round_trip(client, admin):
     assert res["created"] == 3 and not res["errors"]
     _, d = login(client, "t301", "t301")
     assert d["user"]["teacher_classes"] == ["301", "302"]
+
+
+def test_rename_and_adopt_unlocks(client, admin):
+    from app.db import SessionLocal
+    from app.models import User
+
+    s = make_student(client, admin, "s020")
+    client.post("/api/pet", json={"species": "chick"}, headers=s)
+    assert client.put("/api/pet/name", json={"name": "阿黃"}, headers=s).status_code == 400  # Lv2 才能取名
+    assert client.post("/api/pet/adopt", json={"species": "cat"}, headers=s).status_code == 400
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="s020").one()
+        u.pet.hatched, u.pet.xp, u.pet.food = True, 100, 5
+        db.commit()
+    assert client.put("/api/pet/name", json={"name": "阿黃"}, headers=s).json()["name"] == "阿黃"
+    assert client.post("/api/pet/adopt", json={"species": "cat"}, headers=s).status_code == 400  # 還沒 15 級
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="s020").one()
+        u.pet.xp = 10500
+        db.commit()
+    r = client.post("/api/pet/adopt", json={"species": "cat", "name": "咪咪"}, headers=s).json()
+    assert r["pet"]["stage"] == "egg" and r["pet"]["name"] == "咪咪" and r["pet"]["food"] == 5
+    assert [(a["name"], a["xp"]) for a in r["album"]] == [("阿黃", 10500)]
+    assert client.get("/api/auth/me", headers=s).json()["album"][0]["species"] == "chick"

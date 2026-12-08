@@ -77,15 +77,14 @@
 <!-- 選寵物 -->
 <section id="s-choose" class="screen center">
   <div class="card wide">
-    <h1>選一隻你的寵物</h1>
-    <p class="muted">一開始牠會是一顆蛋，你打完第一篇文章，牠就會孵出來喔！</p>
+    <h1 id="choose-title">選一隻你的寵物</h1>
+    <p class="muted">一開始牠會是一顆蛋，你打完第一篇文章，牠就會孵出來喔！升到 Lv.2 就可以幫牠取名字。</p>
     <div class="pets">
       <button class="pet-card" data-species="chick"><canvas width="96" height="96" data-sprite="chick"></canvas><b>小雞</b></button>
       <button class="pet-card" data-species="cat"><canvas width="96" height="96" data-sprite="cat"></canvas><b>小貓</b></button>
       <button class="pet-card" data-species="dog"><canvas width="96" height="96" data-sprite="dog"></canvas><b>小狗</b></button>
     </div>
     <form id="choose-form">
-      <label>幫牠取個名字</label><input name="name" maxlength="10" placeholder="例如：小黃">
       <div class="error"></div><button class="big" disabled>就是牠了！</button>
     </form>
   </div>
@@ -102,6 +101,12 @@
     <aside class="card pet-panel">
       <canvas id="home-pet" width="192" height="192"></canvas>
       <h2 id="pet-name"></h2>
+      <button class="ghost small-btn" id="rename-btn" hidden>✏️ 取名字</button>
+      <form id="rename-form" class="rename-form" hidden>
+        <input name="name" maxlength="10" placeholder="新名字" required>
+        <button>好了</button><button type="button" class="gray" id="rename-cancel">取消</button>
+        <div class="error"></div>
+      </form>
       <p id="pet-stage" class="muted"></p>
       <div class="xp"><span id="xp-fill"></span></div>
       <p id="xp-text" class="muted"></p>
@@ -110,6 +115,16 @@
         <p class="muted small">練習打字可以換到飼料，餵給寵物吃才會變成經驗值喔！</p>
         <div class="row"><button id="feed-10">餵 10 顆</button><button class="gray" id="feed-all">全部餵完</button></div>
       </div>
+      <div class="unlock-box">
+        <p id="unlock-next"></p>
+        <details><summary>全部解鎖清單</summary><ul id="unlock-list"></ul></details>
+      </div>
+      <div id="bg-box" class="bg-box" hidden>
+        <p>練習背景</p>
+        <div class="choices" id="bg-choices"></div>
+      </div>
+      <button class="big feed" id="adopt-btn" hidden>🥚 領養新寵物</button>
+      <div id="album" class="album" hidden></div>
     </aside>
     <div class="steps">
       <div id="guide" class="guide" hidden></div>
@@ -179,6 +194,7 @@
 <footer id="version" class="version"></footer>
 
 <script src="../shared/typing.js"></script>
+<script src="../shared/unlocks.js"></script>
 <script src="sprites.js"></script>
 <script src="app.js"></script>
 </body>
