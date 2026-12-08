@@ -13,6 +13,7 @@ const ASSETS = path.join(ROOT, "assets");
 let mainWin = null, petWin = null, tray = null;
 let session = null; // { token, user }
 let quitting = false;
+let petHidden = false; // 學生按了「隱藏寵物」：程式照常執行，只是桌面上看不到寵物
 
 // ---------- 設定（伺服器網址） ----------
 // 伺服器網址存在「整台電腦共用」的設定檔：C:\ProgramData\TypeC\config.json
@@ -154,8 +155,29 @@ function createPetWindow() {
   petWin.setAlwaysOnTop(true, "floating");
   petWin.setIgnoreMouseEvents(true, { forward: true });
   petWin.loadFile(path.join(__dirname, "renderer", "pet.html"));
-  petWin.once("ready-to-show", () => { petWin.showInactive(); broadcast(); });
+  petWin.once("ready-to-show", () => { if (!petHidden) petWin.showInactive(); broadcast(); });
   petWin.on("closed", () => { petWin = null; });
+}
+
+// ---------- 限時任務 ----------
+async function loadQuests() {
+  if (!session || session.user.must_change_password || !session.user.pet) { if (session) session.quests = []; return; }
+  try { session.quests = await call("GET", "/api/quests"); } catch { /* 連不上就先不顯示 */ }
+}
+// 有任務完成時，讓寵物說一聲（只用對話框，不跳視窗打擾上課）
+function announceQuests(done) {
+  if (!done || !done.length) return;
+  say(`任務完成：${done.map((d) => d.title).join("、")}！得到 ${done.reduce((a, d) => a + d.reward, 0)} 顆飼料！`, "happy");
+}
+// 寵物身上的動作（摸摸、拖曳、右鍵、哄睡、叫醒）：只有剛好有對應的任務時才告訴伺服器
+async function questEvent(ev) {
+  if (!session || !(session.quests || []).some((q) => q.event === ev)) return;
+  try {
+    const r = await call("POST", "/api/quests/event", { event: ev });
+    session.user.pet = r.pet; session.quests = r.quests;
+    announceQuests(r.quests_done);
+    broadcast();
+  } catch { /* 連不上就算了 */ }
 }
 
 // 跟伺服器重新拿一次帳號和寵物資料（管理者用測試工具改了寵物，學生端也會更新）
@@ -167,7 +189,8 @@ async function refreshMe() {
     const user = await call("GET", "/api/auth/me");
     if (!session) return;
     session.user = user;
-    if (user.pet && !user.must_change_password) { if (!petWin) createPetWindow(); else if (!petWin.isVisible()) petWin.showInactive(); }
+    await loadQuests();
+    if (user.pet && !user.must_change_password) { if (!petWin) createPetWindow(); else if (!petWin.isVisible() && !petHidden) petWin.showInactive(); }
     else if (petWin) petWin.hide();
     broadcast();
     if (tray) tray.rebuild();
@@ -182,15 +205,25 @@ function showMain() {
 }
 
 function broadcast() {
-  const state = { user: session ? session.user : null, server: getServer(), pending: loadQueue().length };
+  const state = { user: session ? session.user : null, server: getServer(), pending: loadQueue().length, petHidden, quests: session ? session.quests || [] : [] };
   for (const w of [mainWin, petWin]) if (w && !w.isDestroyed()) w.webContents.send("state", state);
 }
 function say(text, mood) { if (petWin && !petWin.isDestroyed()) petWin.webContents.send("pet:say", { text, mood }); }
 
 // 工作列圖示和寵物右鍵共用的選單項目
+function setPetHidden(hidden) {
+  petHidden = hidden;
+  if (petWin) { if (hidden) petWin.hide(); else petWin.showInactive(); }
+  if (tray) tray.rebuild();
+  broadcast();
+}
 function trayItems() {
+  const hasPet = !!(session && session.user.pet);
   return [
     { label: "打開練習視窗", click: showMain },
+    petHidden
+      ? { label: "🐾 叫出寵物", enabled: hasPet, click: () => setPetHidden(false) }
+      : { label: "🙈 隱藏寵物", enabled: hasPet, click: () => setPetHidden(true) },
     { label: "登出", enabled: !!session, click: logout },
     { type: "separator" },
     { label: "結束程式", click: () => { quitting = true; app.quit(); } },
@@ -208,6 +241,7 @@ function createTray() {
 
 function logout() {
   session = null;
+  petHidden = false;
   if (petWin) petWin.hide();
   broadcast();
   showMain();
@@ -215,13 +249,14 @@ function logout() {
 }
 
 function onLoggedIn(data) {
-  session = { token: data.token, user: data.user };
+  session = { token: data.token, user: data.user, quests: [] };
+  loadQuests().then(broadcast);
   // 這位學生之前沒傳成功的紀錄，換上新的登入憑證再補傳
   const q = loadQueue().map((x) => (x.username === data.user.username ? { ...x, token: data.token } : x));
   saveQueue(q);
   flushQueue();
   if (data.user.pet && !data.user.must_change_password) {
-    if (!petWin) createPetWindow(); else petWin.showInactive();
+    if (!petWin) createPetWindow(); else if (!petHidden) petWin.showInactive();
   }
   if (tray) tray.rebuild();
   broadcast();
@@ -230,7 +265,16 @@ function onLoggedIn(data) {
 
 // ---------- 給畫面呼叫的功能 ----------
 const handlers = {
-  "get-state": () => ({ user: session ? session.user : null, server: getServer(), pending: loadQueue().length }),
+  "get-state": () => ({ user: session ? session.user : null, server: getServer(), pending: loadQueue().length, petHidden, quests: session ? session.quests || [] : [] }),
+  "quest-event": (ev) => questEvent(ev),
+  "quest-answer": async ({ id, choice }) => {
+    const r = await call("POST", `/api/quests/${id}/answer`, { choice });
+    session.user.pet = r.pet; session.quests = r.quests;
+    announceQuests(r.quests_done);
+    broadcast();
+    return r;
+  },
+  "set-pet-hidden": (hidden) => setPetHidden(!!hidden),
   "app-version": () => app.getVersion(),
   "set-server": (url) => { const scope = setServer(url); broadcast(); return { server: getServer(), scope }; },
   "test-server": async () => call("GET", "/api/health"),
@@ -243,6 +287,7 @@ const handlers = {
   "choose-pet": async (body) => {
     const pet = await call("POST", "/api/pet", body);
     session.user.pet = pet;
+    loadQuests().then(broadcast);
     if (!petWin) createPetWindow();
     broadcast();
     return pet;
@@ -254,6 +299,7 @@ const handlers = {
     try {
       const res = await call("POST", "/api/practice", payload);
       session.user.pet = res.pet;
+      if (res.quests_done && res.quests_done.length) await loadQuests();
       broadcast();
       return res;
     } catch (e) {
@@ -271,6 +317,7 @@ const handlers = {
   "feed-food": async (amount) => {
     const res = await call("POST", "/api/pet/feed", amount ? { amount } : {});
     session.user.pet = res.pet;
+    if (res.quests_done && res.quests_done.length) { await loadQuests(); announceQuests(res.quests_done); }
     broadcast();
     if (tray) tray.rebuild();
     return res;
@@ -300,6 +347,7 @@ const handlers = {
   },
   "pet-menu": ({ sleeping, hat, scarf }) => {
     if (!petWin) return;
+    questEvent("menu");
     const act = (a, arg) => () => petWin.webContents.send("pet:act", { a, arg });
     const pet = session && session.user.pet;
     const food = pet && pet.hatched ? pet.food || 0 : 0;
@@ -329,6 +377,7 @@ const handlers = {
     const [x, y] = petWin.getPosition();
     return placePet(x, y);
   },
+  "pet-move-to": ({ x, y }) => (petWin ? placePet(x, y) : null),
   "pet-move-by": ({ dx, dy }) => {
     if (!petWin) return;
     const [x, y] = petWin.getPosition();

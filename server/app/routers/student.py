@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..game import ADOPT_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
 from ..models import Pet, PetAlbum, PracticeSession, Text_, User, now, to_utc_naive
+from .. import quests as Q
 from ..security import ready_user
 
 router = APIRouter(prefix="/api", tags=["student"])
@@ -131,11 +132,13 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
             hatched_now = True
     food = xp - to_egg
     pet.food = (pet.food or 0) + food
+    quests_done = Q.on_practice(db, user, body.mode, text.language, valid,
+                                min(body.correct_units, units), body.wrong_units, body.completed and not flagged)
     db.commit()
     after = pet_info(user.pet)
     return {
         "xp_awarded": xp, "bonus_xp": bonus, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
-        "egg_xp": to_egg, "food_awarded": food,
+        "egg_xp": to_egg, "food_awarded": food, "quests_done": quests_done,
         "pet": after, "hatched_now": hatched_now,
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,
@@ -181,9 +184,10 @@ def feed_pet(body: FeedIn, user: User = Depends(ready_user), db: Session = Depen
     before = pet_info(pet)
     pet.food = have - amount
     pet.xp += amount
+    quests_done = Q.on_event(db, user, "feed")
     db.commit()
     after = pet_info(pet)
-    return {"fed": amount, "pet": after,
+    return {"fed": amount, "pet": after, "quests_done": quests_done,
             "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"]}
 
 
@@ -193,3 +197,35 @@ def recent(user: User = Depends(ready_user), db: Session = Depends(get_db)):
                       .order_by(PracticeSession.started_at.desc()).limit(20))
     return [{"title": r.text_title, "mode": r.mode, "started_at": r.started_at.isoformat(),
              "correct": r.correct_units, "wrong": r.wrong_units, "xp": r.xp_awarded} for r in rows]
+
+
+# ---------- 限時任務 ----------
+
+@router.get("/quests")
+def list_quests(user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    qs = Q.refresh(db, user)
+    db.commit()
+    return [Q.quest_info(q) for q in qs]
+
+
+class QuestEvent(BaseModel):
+    event: str = Field(pattern="^(pet|drag|menu|sleep|wake)$")
+
+
+@router.post("/quests/event")
+def quest_event(body: QuestEvent, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    done = Q.on_event(db, user, body.event)
+    db.commit()
+    return {"quests_done": done, "pet": pet_info(user.pet), "quests": [Q.quest_info(q) for q in Q.active_quests(db, user)]}
+
+
+class QuestAnswer(BaseModel):
+    choice: int = Field(ge=0, le=10)
+
+
+@router.post("/quests/{quest_id}/answer")
+def quest_answer(quest_id: int, body: QuestAnswer, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    correct, done = Q.answer(db, user, quest_id, body.choice)
+    db.commit()
+    return {"correct": correct, "quests_done": done, "pet": pet_info(user.pet),
+            "quests": [Q.quest_info(q) for q in Q.active_quests(db, user)]}

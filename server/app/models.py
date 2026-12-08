@@ -70,6 +70,21 @@ class PetAlbum(Base):
     graduated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
+class Quest(Base):
+    """限時任務（內容清單在 quests.py）。"""
+    __tablename__ = "quests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    template: Mapped[str] = mapped_column(String(30))
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    target: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active / done / expired
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Text_(Base):
     """題庫文章。status: draft（未上架）/ published（已上架）。"""
 

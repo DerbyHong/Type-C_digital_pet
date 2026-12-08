@@ -133,3 +133,15 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #s-practice.bg-grass { background: url(../../assets/backgrounds/grass.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-stars { background: url(../../assets/backgrounds/stars.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-stars .finger { color: #fff; }
+.quest-box { margin-top: 12px; text-align: left; font-size: 14px; background: #eaf4ff; border-radius: 14px; padding: 8px 12px; }
+.quest-box .qhead { margin: 2px 0 6px; font-weight: bold; }
+.quest { border-top: 1px dashed #b9cde4; padding: 6px 0; }
+.quest:first-of-type { border-top: 0; }
+.quest .qt { font-weight: bold; }
+.quest .qm { color: #6b7d92; font-size: 12px; }
+.quest .qbar { height: 6px; background: #fff; border-radius: 3px; overflow: hidden; margin: 4px 0; }
+.quest .qbar span { display: block; height: 100%; background: #3e8ed8; }
+.quest .qopts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.quest .qopts button { padding: 4px 8px; font-size: 13px; text-align: left; }
+.quest .qwrong { color: #c44d3a; font-size: 12px; }
+#hide-pet { margin-top: 10px; }

@@ -200,3 +200,67 @@ def test_admin_pet_test_tools(client, admin):
     assert client.delete(f"/api/admin/users/{uid}/pet", headers=admin).json()["ok"]
     assert client.get("/api/auth/me", headers=s).json()["pet"] is None
     assert client.post("/api/pet", json={"species": "cat"}, headers=s).json()["stage"] == "egg"
+
+
+def test_quests(client, admin):
+    from datetime import timedelta
+
+    from app.db import SessionLocal
+    from app.models import Quest
+
+    s = make_student(client, admin, "s040")
+    client.post("/api/pet", json={"species": "chick"}, headers=s)
+    qs = client.get("/api/quests", headers=s).json()
+    assert len(qs) == 1 and qs[0]["template"] == "type100" and qs[0]["days_left"] in (13, 14)
+    assert len(client.get("/api/quests", headers=s).json()) == 1  # 一天最多出一個
+    # 讓上一個任務變成 1 天前出現的 → 再出一個，而且不重複
+    with SessionLocal() as db:
+        for q in db.query(Quest).all():
+            q.created_at -= timedelta(days=1)
+        db.commit()
+    qs = client.get("/api/quests", headers=s).json()
+    assert [q["template"] for q in qs] == ["type100", "zhuyin_full"]
+    # 打字進度：打對 18 字（文字模式），還沒滿 100
+    poem = client.get("/api/texts?language=zh", headers=s).json()[0]
+    body = {"client_id": "quest0001", "text_id": poem["id"], "mode": "text", "started_at": "2026-12-08T09:00:00+08:00",
+            "duration_sec": 90, "correct_units": 18, "wrong_units": 2, "minutes": [{"correct": 18}]}
+    r = client.post("/api/practice", json=body, headers=s).json()
+    assert r["quests_done"] == []
+    assert client.get("/api/quests", headers=s).json()[0]["progress"] == 18
+    # 注音模式整篇打完 → 完成指法挑戰，得到飼料
+    done = dict(body, client_id="quest0002", mode="zhuyin", correct_units=24, wrong_units=0, completed=True,
+                minutes=[{"correct": 24, "keys": 90}])
+    r = client.post("/api/practice", json=done, headers=s).json()
+    assert [d["title"] for d in r["quests_done"]] == ["指法挑戰：注音模式打完一篇"]
+    # 管理者測試工具：直接加任務，最多 3 個
+    uid = client.get("/api/auth/me", headers=s).json()["id"]
+    qs = client.post(f"/api/admin/users/{uid}/quest-test", json={"action": "add"}, headers=admin).json()
+    qs = client.post(f"/api/admin/users/{uid}/quest-test", json={"action": "add"}, headers=admin).json()
+    assert len(qs) == 3
+    assert client.post(f"/api/admin/users/{uid}/quest-test", json={"action": "add"}, headers=admin).status_code == 400
+    # 滑鼠任務、鍵盤知識
+    tpl = [q["template"] for q in qs]
+    assert "text_full" in tpl and "letter_full" in tpl and "zhuyin_full" not in tpl  # 完成過的不重複
+    # 過期
+    with SessionLocal() as db:
+        for q in db.query(Quest).filter_by(status="active").all():
+            q.expires_at -= timedelta(days=15)
+        db.commit()
+    got = client.get("/api/quests", headers=s).json()
+    assert got == []  # 舊的都過期了（今天已經出過新任務，所以明天才會再出）
+    client.post(f"/api/admin/users/{uid}/quest-test", json={"action": "clear"}, headers=admin)
+    with SessionLocal() as db:
+        from app import quests as Q
+        from app.models import User
+        u = db.query(User).filter_by(username="s040").one()
+        for tid in ("mouse_rub", "kb_space"):
+            db.add(Quest(user_id=u.id, template=tid, target=Q.BY_ID[tid].get("target", 1), status="active",
+                         expires_at=Q.now() + timedelta(days=14)))
+        db.commit()
+    for _ in range(3):
+        r = client.post("/api/quests/event", json={"event": "pet"}, headers=s).json()
+    assert r["quests_done"][0]["reward"] == 15
+    kb = [q for q in r["quests"] if q["template"] == "kb_space"][0]
+    assert not client.post(f"/api/quests/{kb['id']}/answer", json={"choice": 1}, headers=s).json()["correct"]
+    r = client.post(f"/api/quests/{kb['id']}/answer", json={"choice": 0}, headers=s).json()
+    assert r["correct"] and r["quests"] == []

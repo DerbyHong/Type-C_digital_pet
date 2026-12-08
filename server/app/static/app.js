@@ -150,7 +150,11 @@ async function renderStudent(id) {
         <div><label>給飼料（顆，可填負數）</label><input id="t-food" type="number" value="100"></div>
         <button id="t-addfood">給飼料</button>
       </div>` : `<p>這位學生目前沒有寵物，學生端打開程式會重新選寵物。</p>`}
-      <div class="row" style="margin-top:12px"><button class="red" id="t-delpet">刪除寵物（連寵物相簿）</button></div>
+      <div class="row" style="margin-top:12px">
+        <button class="gray" id="t-addquest">新增一個限時任務（不用等一天）</button>
+        <button class="gray" id="t-clearquest">清除所有限時任務紀錄</button>
+        <button class="red" id="t-delpet">刪除寵物（連寵物相簿）</button>
+      </div>
     </div>` : ""}
     <h2>最近 8 週正確字數</h2><div class="card"><div class="bars">${d.weekly.map((w) => `<div><small>${w.correct}</small><span style="height:${Math.round((w.correct / max) * 100)}px"></span>${w.week}</div>`).join("")}</div></div>
     <h2>常打錯的字或按鍵</h2><div class="card">${d.common_mistakes.length ? d.common_mistakes.map((m) => `<span class="tag" style="font-size:16px;margin:3px">${esc(m.item)} × ${m.count}</span>`).join("") : `<span class="muted">還沒有紀錄</span>`}</div>
@@ -171,6 +175,12 @@ async function renderStudent(id) {
   on("t-setlv", () => petTest({ level: +document.getElementById("t-level").value }));
   on("t-setxp", () => petTest({ xp: +document.getElementById("t-xp").value }));
   on("t-addfood", () => petTest({ add_food: +document.getElementById("t-food").value }));
+  const questTest = async (action) => {
+    try { const qs = await api(`/api/admin/users/${id}/quest-test`, { json: { action } }); toast(action === "clear" ? "已清除限時任務" : `目前有 ${qs.length} 個限時任務：${qs.map((q) => q.title).join("、")}`); }
+    catch (err) { toast(err.message); }
+  };
+  on("t-addquest", () => questTest("add"));
+  on("t-clearquest", () => questTest("clear"));
   on("t-delpet", async () => {
     if (!confirm(`確定要刪除 ${d.username} 的寵物嗎？（練習紀錄會保留）`)) return;
     await api(`/api/admin/users/${id}/pet`, { method: "DELETE" }); toast("已刪除寵物"); renderStudent(id);
