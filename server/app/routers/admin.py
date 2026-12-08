@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import text_units
+from ..game import HATCH_XP, MAX_LEVEL, pet_info, text_units, xp_for_level
 from ..models import Text_, User
 from ..security import admin_user, hash_secret
 from ..zhuyin import annotate
@@ -98,6 +98,47 @@ def admin_reset_password(user_id: int, _: User = Depends(admin_user), db: Sessio
     if not u:
         raise HTTPException(404, "找不到這個帳號")
     reset_password(u)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------- 測試工具（只有管理者能用，方便老師測試各等級的功能） ----------
+
+class PetTestIn(BaseModel):
+    level: int | None = Field(default=None, ge=0, le=MAX_LEVEL)  # 0 = 變回蛋
+    xp: int | None = Field(default=None, ge=0, le=1_000_000)
+    add_food: int | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+
+
+@router.post("/users/{user_id}/pet-test")
+def pet_test(user_id: int, body: PetTestIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    u = db.get(User, user_id)
+    if not u or not u.pet:
+        raise HTTPException(404, "這個帳號還沒有寵物")
+    pet = u.pet
+    if body.level is not None:
+        if body.level == 0:
+            pet.xp, pet.hatched = 0, False
+        else:
+            pet.xp, pet.hatched = max(HATCH_XP, xp_for_level(body.level)), True
+    if body.xp is not None:
+        pet.xp = body.xp
+        pet.hatched = pet.xp >= HATCH_XP
+    if body.add_food:
+        pet.food = max(0, (pet.food or 0) + body.add_food)
+    db.commit()
+    return pet_info(pet)
+
+
+@router.delete("/users/{user_id}/pet")
+def delete_pet(user_id: int, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """刪除寵物（連寵物相簿一起），學生下次打開程式會重新選寵物。練習紀錄會保留。"""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(404, "找不到這個帳號")
+    if u.pet:
+        db.delete(u.pet)
+    u.album.clear()
     db.commit()
     return {"ok": True}
 

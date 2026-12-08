@@ -8,10 +8,15 @@
 <body>
   <div id="bubble" hidden></div>
   <div id="pet">
-    <canvas id="sprite" width="128" height="128"></canvas>
-    <div id="label"><span id="lv"></span><div class="bar"><span id="xpbar"></span></div></div>
+    <div id="body">
+      <canvas id="sprite" width="128" height="128"></canvas>
+      <img id="acc-scarf" class="acc" src="../../assets/items/scarf.png" alt="" hidden>
+      <img id="acc-hat" class="acc" src="../../assets/items/hat.png" alt="" hidden>
+    </div>
+    <div id="label"><span id="lv"></span><span id="food" hidden></span><div class="bar"><span id="xpbar"></span></div></div>
   </div>
   <div id="fx"></div>
+  <script src="../shared/unlocks.js"></script>
   <script src="sprites.js"></script>
   <script src="pet.js"></script>
 </body>

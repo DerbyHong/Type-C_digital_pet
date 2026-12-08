@@ -10,8 +10,27 @@ const PET_TOP = 80, PET_SIZE = 128;
 player.onchange = () => {
   const head = PET_TOP + Math.round(player.contentTop * PET_SIZE);
   document.body.style.setProperty("--head", `${head}px`);
+  placeAccessories();
 };
-let pet = null;
+const T = window.TypeC;
+const bodyEl = document.getElementById("body");
+let pet = null, userName = "";
+// 配件（帽子、圍巾）戴不戴，記在這台電腦
+const wear = JSON.parse(localStorage.getItem("wear") || "{}");
+function placeAccessories() {
+  const hat = document.getElementById("acc-hat"), scarf = document.getElementById("acc-scarf");
+  const egg = !pet || pet.stage === "egg";
+  hat.hidden = egg || !wear.hat || !T.unlocked(pet, "hat");
+  scarf.hidden = egg || !wear.scarf || !T.unlocked(pet, "scarf");
+  const b = player.box || { top: 0, bottom: 1, headX: 0.5 };
+  const hx = (player.facingLeft ? 1 - b.headX : b.headX) * PET_SIZE;
+  const top = b.top * PET_SIZE, h = (b.bottom - b.top) * PET_SIZE;
+  // 帽子：帽沿（圖的最下面）壓在頭頂往下一點點
+  hat.style.left = `${hx - 32}px`; hat.style.top = `${top - 64 + Math.max(6, h * 0.12)}px`;
+  // 圍巾：放在頭和身體之間（大約身高 45% 的地方）
+  scarf.style.left = `${hx - 32}px`; scarf.style.top = `${top + h * 0.45 - 32}px`;
+  hat.classList.toggle("flip", player.facingLeft); scarf.classList.toggle("flip", player.facingLeft);
+}
 let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
 let action = "idle", moodUntil = 0, walkDir = 1, walkDy = 0, walkUntil = 0, nextWalk = Date.now() + 8000;
 // 自己走動時，只在「家」附近約 3×2 個寵物大小的範圍內活動；拖曳到新位置後，那裡就是新的家
@@ -26,8 +45,14 @@ const PET_LINES = {
   teen: ["謝謝你陪我！", "好舒服喔～", "我們是好朋友對吧！"],
   adult: ["有你在真好。", "今天也一起努力吧！", "我會一直陪著你的。"],
 };
-const FOOD = { chick: "🌽", cat: "🐟", dog: "🦴" };
-const FOOD_LINES = ["好好吃！謝謝你！", "哇～是我最喜歡的！", "吃飽了，有力氣陪你練習了！"];
+const COOKIE_LINES = ["喀滋喀滋～小餅乾好香！", "餅乾屑掉滿地了，嘻嘻！", "再一片好不好？"];
+const CAKE_LINES = ["哇！是蛋糕耶！今天是什麼好日子？", "好甜好幸福～我最喜歡你了！", "蛋糕好好吃，我開心到要飛起來了！"];
+// Lv3 解鎖：會叫你的名字、幫你加油
+const TALK_LINES = ["{name}，今天也一起練習打字吧！", "{name}，你打字越來越快了耶！", "加油加油！{name}最棒了！", "{name}，累了就休息一下喔。", "有{name}陪我，我好開心！"];
+const named = (line) => line.replaceAll("{name}", userName || "你");
+const EAT_LINES = ["嗯嗯～飼料好香！", "吃飽飽，長大大！", "謝謝你努力打字換來的飼料！", "好好吃！我覺得自己變強了！"];
+const HUNGRY_LINES = ["我肚子餓了～右鍵選「餵飼料」餵我好不好？", "你打字換來的飼料，可以餵我吃嗎？", "咕嚕咕嚕……好想吃飼料喔！"];
+const food = () => (pet && pet.hatched ? pet.food || 0 : 0);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
@@ -35,10 +60,12 @@ function render() {
   if (!pet) return;
   player.set(pet.species, petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
+  const fb = document.getElementById("food");
+  fb.hidden = !food(); fb.textContent = `🥣${food()}`;
   const max = pet.level_xp_next == null;
   const span = max ? 1 : pet.level_xp_next - pet.level_xp_start;
   document.getElementById("xpbar").style.width = max ? "100%" : `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
-  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（${max ? "已滿級" : `下一級 ${pet.level_xp_next}`}）\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
+  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（${max ? "已滿級" : `下一級 ${pet.level_xp_next}`}）${food() ? `｜飼料 ${food()} 顆` : ""}\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
 }
 
 let bubbleTimer;
@@ -61,21 +88,99 @@ function hearts(n = 4) {
   }
 }
 
+function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 3200); }
+function dropItem(name, then) {
+  if (!pet || pet.stage === "egg") { say("蛋還不會吃東西喔！", 2500); return; }
+  if (action === "sleep") interact.wake();
+  const it = document.createElement("img");
+  it.className = "item drop"; it.src = `../../assets/items/${name}.png`;
+  fx.appendChild(it);
+  setTimeout(() => { it.remove(); then(); }, 700);
+}
+function mouthY() { return PET_TOP + Math.round(((player.box || {}).top || 0.3) * PET_SIZE) + 30; }
+function crumbs(n) {
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement("div");
+    c.className = "crumb";
+    c.style.left = `${100 + Math.random() * 20}px`; c.style.top = `${mouthY()}px`;
+    c.style.setProperty("--dx", `${(Math.random() - 0.5) * 60}px`);
+    c.style.animationDelay = `${Math.random() * 0.4}s`;
+    fx.appendChild(c); setTimeout(() => c.remove(), 1500);
+  }
+}
+function stars(n, ch = "✦") {
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "star"; s.textContent = ch;
+    s.style.left = `${50 + Math.random() * 120}px`; s.style.top = `${mouthY() - 30 + Math.random() * 40}px`;
+    s.style.animationDelay = `${i * 0.12}s`;
+    fx.appendChild(s); setTimeout(() => s.remove(), 1800);
+  }
+}
+
 // ---------- 互動 ----------
 const interact = {
   pet() {
     if (!pet) return;
     if (action === "sleep") return interact.wake();
     setMood("happy", 2500); hearts();
-    say(pick(PET_LINES[stageKey()]), 3000);
+    say(T.unlocked(pet, "talk") && Math.random() < 0.4 ? named(pick(TALK_LINES)) : pick(PET_LINES[stageKey()]), 3000);
   },
-  feed() {
+  // 點心（不加經驗值，只是讓寵物開心）：小餅乾掉餅乾屑，蛋糕冒愛心和星星、開心比較久
+  cookie() {
+    if (!T.unlocked(pet, "cookie")) return;
+    dropItem("cookie", () => { setMood("happy", 3000); crumbs(10); hearts(2); say(pick(COOKIE_LINES), 3000); });
+  },
+  cake() {
+    if (!T.unlocked(pet, "cake")) return;
+    dropItem("cake", () => {
+      setMood("happy", 7000); say(pick(CAKE_LINES), 5000);
+      for (let w = 0; w < 3; w++) setTimeout(() => { hearts(5); stars(5); }, w * 1200);
+    });
+  },
+  spin() {
+    if (!T.unlocked(pet, "spin")) return;
+    setMood("happy", 1300); replay(bodyEl, "spin"); say("轉～圈～圈～", 2000);
+  },
+  dance() {
+    if (!T.unlocked(pet, "dance")) return;
+    setMood("happy", 3000); replay(bodyEl, "dance"); say("♪ 啦啦啦～一起跳舞吧！♪", 3000);
+    for (let w = 0; w < 3; w++) setTimeout(() => stars(2, "♪"), w * 900);
+  },
+  ball() {
+    if (!T.unlocked(pet, "ball")) return;
+    const b = document.createElement("img");
+    b.className = "ball"; b.src = "../../assets/items/ball.png";
+    fx.appendChild(b); setTimeout(() => b.remove(), 3700);
+    setMood("happy", 3800); say("球來了！接住！", 3000);
+    setTimeout(() => { hearts(4); say("好好玩！再玩一次！", 2500); }, 3600);
+  },
+  wear(item) {
+    if (!T.unlocked(pet, item)) return;
+    wear[item] = !wear[item]; localStorage.setItem("wear", JSON.stringify(wear));
+    placeAccessories();
+    if (wear[item]) { setMood("happy", 2500); hearts(3); say(item === "hat" ? "戴上帽子，好看嗎？" : "圍巾暖暖的～謝謝你！", 3000); }
+  },
+  // 餵飼料：飼料會變成經驗值（amount 是 null 就全部餵完）
+  async eat(amount) {
     if (!pet) return;
     if (pet.stage === "egg") { say("蛋還不會吃東西喔！先打字讓我孵出來吧！", 3000); return; }
-    const f = document.createElement("div");
-    f.className = "food"; f.textContent = FOOD[pet.species] || "🍪";
-    fx.appendChild(f);
-    setTimeout(() => { f.remove(); setMood("happy", 3000); hearts(3); say(pick(FOOD_LINES), 3000); }, 700);
+    if (!food()) { say("沒有飼料了……去打字幫我賺飼料吧！", 3000); return; }
+    if (action === "sleep") interact.wake();
+    const bowl = document.createElement("img");
+    bowl.className = "item drop"; bowl.src = "../../assets/items/food.png";
+    fx.appendChild(bowl);
+    let res;
+    const levelBefore = pet.level;
+    try { res = await api.invoke("feed-food", amount); }
+    catch (err) { bowl.remove(); say(err.message || "現在連不上學校伺服器，等一下再餵我吧！", 4000); return; }
+    setTimeout(() => {
+      bowl.remove(); setMood("happy", 3500); hearts(res.level_up ? 8 : 4);
+      const p = res.pet;
+      const news = res.level_up ? T.newUnlocks(levelBefore, p.level).filter((u) => u.level > 1) : [];
+      const extra = news.length ? ` 解鎖了：${news.map((u) => u.name).join("、")}！` : "";
+      say((res.stage_up ? `我長大了！變成${p.stage_name}了！` : res.level_up ? `升級了！我現在是 Lv.${p.level}！` : `${pick(EAT_LINES)}（經驗值 +${res.fed}）`) + extra, news.length ? 7000 : 4000);
+    }, 700);
   },
   sleep() { if (pet) { setMood("sleep", 60000); say("呼……我睡一下喔……Zzz", 3000); } },
   wake() { if (pet) { setMood("happy", 2000); say("嗯？早安！我醒了！", 3000); } },
@@ -84,9 +189,10 @@ const interact = {
 api.on("state", (s) => {
   const before = pet;
   pet = s.user && s.user.pet;
+  userName = s.user ? s.user.display_name || "" : "";
   liveXp = 0;
   if (before && pet && pet.level > before.level) { setMood("happy", 4000); hearts(6); }
-  render();
+  render(); placeAccessories();
 });
 api.on("pet:say", ({ text, mood }) => { say(text); if (mood) setMood(mood, 4000); });
 api.on("pet:live", (xp) => {
@@ -97,8 +203,8 @@ api.on("pet:live", (xp) => {
   if (now !== was && now !== "egg") say(now === "egg-crack3" ? "喀啦喀啦……我快出來了！" : "（蛋殼裂開了一點點！）", 3000);
 });
 api.on("pet:mood", (m) => setMood(m, m === "sleep" ? 60000 : 4000));
-api.on("pet:act", (a) => interact[a] && interact[a]());
-api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; render(); });
+api.on("pet:act", ({ a, arg }) => interact[a] && interact[a](arg));
+api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; userName = s.user ? s.user.display_name || "" : ""; render(); placeAccessories(); });
 api.invoke("pet-pos").then((r) => { if (r) { home = { x: r.x, y: r.y }; applyMove(r); } });
 
 function applyMove(r) {
@@ -120,12 +226,12 @@ setInterval(async () => {
     if (!home) home = { x: r.x, y: r.y };
     // 走到範圍邊緣（或螢幕邊緣）就轉身
     if (r.x <= Math.max(r.minX, home.x - ROAM_X) || r.x >= Math.min(r.maxX, home.x + ROAM_X)) {
-      walkDir = r.x <= home.x ? 1 : -1; player.facingLeft = walkDir < 0;
+      walkDir = r.x <= home.x ? 1 : -1; player.facingLeft = walkDir < 0; placeAccessories();
     }
     if (r.y <= Math.max(r.minY, home.y - ROAM_Y)) walkDy = 1;
     else if (r.y >= Math.min(r.maxY, home.y + ROAM_Y)) walkDy = -1;
   } else if (now > nextWalk && pet.stage !== "egg") {
-    walkDir = Math.random() < 0.5 ? -1 : 1; player.facingLeft = walkDir < 0;
+    walkDir = Math.random() < 0.5 ? -1 : 1; player.facingLeft = walkDir < 0; placeAccessories();
     walkDy = [-1, 0, 0, 1][Math.floor(Math.random() * 4)];
     action = "walk"; walkUntil = now + 2000 + Math.random() * 3000; render();
   } else if (now > nextWalk) {
@@ -136,7 +242,8 @@ setInterval(async () => {
 // 每隔幾分鐘說一句話
 setInterval(() => {
   if (!pet || !bubble.hidden || action === "sleep") return;
-  say(pick(pet.stage === "egg" ? EGG_LINES : IDLE_LINES));
+  say(pet.stage === "egg" ? pick(EGG_LINES) : food() ? pick(HUNGRY_LINES)
+    : T.unlocked(pet, "talk") && Math.random() < 0.5 ? named(pick(TALK_LINES)) : pick(IDLE_LINES));
 }, 3 * 60 * 1000);
 
 // ---------- 滑鼠 ----------
@@ -171,7 +278,7 @@ window.addEventListener("mouseup", async (e) => {
 });
 petEl.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  api.invoke("pet-menu", { sleeping: action === "sleep" });
+  api.invoke("pet-menu", { sleeping: action === "sleep", hat: !!wear.hat, scarf: !!wear.scarf });
 });
 
 // 摸摸：滑鼠（不按鍵）在寵物身上左右來回移動幾次

@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from . import config
 from .backup import backup_on_upgrade
@@ -16,10 +17,21 @@ STATIC = Path(__file__).parent / "static"
 
 
 
+def migrate():
+    """舊版資料庫補上新欄位（create_all 不會幫已存在的表加欄位）。"""
+    if engine.dialect.name != "sqlite":
+        return
+    with engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(pets)"))}
+        if "food" not in cols:
+            conn.execute(text("ALTER TABLE pets ADD COLUMN food INTEGER NOT NULL DEFAULT 0"))
+
+
 @asynccontextmanager
 async def lifespan(_app):
     backup_on_upgrade()
     Base.metadata.create_all(engine)
+    migrate()
     with SessionLocal() as db:
         seed(db)
     yield
