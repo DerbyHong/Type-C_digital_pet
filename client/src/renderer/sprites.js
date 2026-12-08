@@ -50,9 +50,9 @@
       let top = -1, bottom = -1;
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (solid(x, y)) { if (top < 0) top = y; bottom = y; }
       if (top >= 0) {
-        // 頭的中心：從頭頂往下 1/5 身高內，有畫東西的範圍的中間
+        // 頭的中心：從頭頂往下 1/8 身高內（雞冠、耳朵），有畫東西的範圍的中間
         let minX = fw, maxX = 0;
-        const headRows = Math.max(2, Math.round((bottom - top) / 5));
+        const headRows = Math.max(2, Math.round((bottom - top) / 8));
         for (let y = top; y <= top + headRows; y++) for (let x = 0; x < fw; x++) if (solid(x, y)) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
         box = { top: top / fh, bottom: (bottom + 1) / fh, headX: (minX + maxX + 1) / 2 / fw };
       }
