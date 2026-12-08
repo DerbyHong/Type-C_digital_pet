@@ -186,3 +186,17 @@ def test_rename_and_adopt_unlocks(client, admin):
     assert r["pet"]["stage"] == "egg" and r["pet"]["name"] == "咪咪" and r["pet"]["food"] == 5
     assert [(a["name"], a["xp"]) for a in r["album"]] == [("阿黃", 10500)]
     assert client.get("/api/auth/me", headers=s).json()["album"][0]["species"] == "chick"
+
+
+def test_admin_pet_test_tools(client, admin):
+    s = make_student(client, admin, "s030")
+    client.post("/api/pet", json={"species": "dog"}, headers=s)
+    uid = client.get("/api/auth/me", headers=s).json()["id"]
+    assert client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 7}, headers=s).status_code == 403
+    p = client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 7, "add_food": 50}, headers=admin).json()
+    assert (p["level"], p["stage"], p["food"]) == (7, "teen", 50)
+    p = client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 0}, headers=admin).json()
+    assert p["stage"] == "egg" and p["xp"] == 0
+    assert client.delete(f"/api/admin/users/{uid}/pet", headers=admin).json()["ok"]
+    assert client.get("/api/auth/me", headers=s).json()["pet"] is None
+    assert client.post("/api/pet", json={"species": "cat"}, headers=s).json()["stage"] == "egg"

@@ -158,7 +158,24 @@ function createPetWindow() {
   petWin.on("closed", () => { petWin = null; });
 }
 
+// 跟伺服器重新拿一次帳號和寵物資料（管理者用測試工具改了寵物，學生端也會更新）
+let refreshing = false;
+async function refreshMe() {
+  if (!session || refreshing) return;
+  refreshing = true;
+  try {
+    const user = await call("GET", "/api/auth/me");
+    if (!session) return;
+    session.user = user;
+    if (user.pet && !user.must_change_password) { if (!petWin) createPetWindow(); else if (!petWin.isVisible()) petWin.showInactive(); }
+    else if (petWin) petWin.hide();
+    broadcast();
+    if (tray) tray.rebuild();
+  } catch { /* 連不上就先用舊資料 */ } finally { refreshing = false; }
+}
+
 function showMain() {
+  refreshMe();
   if (!mainWin) createMainWindow();
   if (mainWin.isMinimized()) mainWin.restore();
   mainWin.show(); mainWin.focus();

@@ -33,6 +33,8 @@ api.on("state", (s) => {
   state = s; updatePending();
   // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
   if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  // 寵物被管理者刪除了：回到選寵物畫面
+  if (s.user && !s.user.pet && !current && !adopting) { route(); return; }
   if ($("#s-home").classList.contains("active")) renderHome();
 });
 function leavePractice() {
