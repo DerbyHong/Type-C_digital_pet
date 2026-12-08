@@ -1,31 +1,117 @@
-"""把 ChatGPT 產生的「假像素」小雞圖（美術素材資料夾）轉成程式用的 2×2 動畫表。
+"""把 ChatGPT 產生的「假像素」寵物圖（美術素材資料夾）轉成程式用的 2×2 動畫表。
 
-用法：python process_ai_sprites.py <美術素材資料夾> <輸出資料夾>
+用法：
+  python process_ai_sprites.py <美術素材資料夾> <輸出資料夾 assets/pets> [--log 紀錄.json] [--preview 預覽.png] [--dry-run]
+
+辨認圖片（老師不用改檔名）：
+1. 舊檔名（例如「小雞-待機動畫.png」）和「已整理/<代號>.png」直接認得。
+2. 其他新下載的圖（ChatGPT 給的亂數檔名）依檔案時間排序：
+   - 有「一鍵複製頁面」的複製紀錄（--log）：照紀錄裡第一次複製的順序，一張對一個代號。
+   - 沒有紀錄：照 ai_art_manifest.json 的順序，依序對到「還沒有圖的代號」。
+   - 圖比代號多（重畫過又都下載）時，多的會列出來，由人看預覽圖確認。
+3. 認出來的新圖會複製一份到「美術素材/已整理/<代號>.png」，下次就固定了。
+
+轉換規則：
 - 每格 64×64（畫布 128 像素剛好放大 2 倍），透明背景，貼底置中。
 - 大圖用「每格取最多的顏色」縮成真像素，外框深色優先，避免外框斷掉。
-- 成長期、成熟期目前只有一張靜態圖：自動做待機（上下起伏）和開心（小跳）。
-- 孵化動畫表的前 3 格當作蛋的裂痕 1～3。
+- 某階段沒有待機/開心的動作表、但有設計稿時：用設計稿自動做待機（上下起伏）和開心（小跳）。
+- 蛋：初始圖做待機/開心/睡覺；裂痕 1～3 優先用 E1～E3 的圖，沒有的話用舊的孵化動畫表前 3 格。
+- 只輸出有原圖的項目，沒有原圖的不會覆蓋（佔位圖保留）。
 """
-import sys, os
-from PIL import Image
+import sys, os, re, json, shutil, argparse, hashlib
+from PIL import Image, ImageDraw
 import numpy as np
 from scipy import ndimage
 
-SRC = sys.argv[1]; OUT = sys.argv[2]
+HERE = os.path.dirname(os.path.abspath(__file__))
 DARK = float(os.environ.get('DARK', 0.5))
 F = int(os.environ.get("FRAME", 64))
-def load(n): return np.asarray(Image.open(os.path.join(SRC, n)).convert('RGBA'))
+H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
+STAGE_H = {'baby': H_BABY, 'teen': H_TEEN, 'adult': H_ADULT}
+SORTED = '已整理'
 
-def components(rgba, min_frac=0.0):
+# 舊檔名 → 內部鍵（species/stage/action，設計稿 action = design）
+LEGACY = {
+    '小雞-幼年期.png': 'chick/baby/design', '小雞-成長期.png': 'chick/teen/design', '小雞-成熟期.png': 'chick/adult/design',
+    '小雞-待機動畫.png': 'chick/baby/idle', '小雞-行走動畫.png': 'chick/baby/walk',
+    '小雞-開心動畫.png': 'chick/baby/happy', '小雞-睡覺動畫.png': 'chick/baby/sleep',
+    '蛋-初始.png': 'egg/plain/design', '蛋-孵化動畫.png': 'egg/hatch/sheet',
+}
+
+def item_key(it):
+    if it['kind'] == 'egg_still': return f"egg/{it['stage']}/design"
+    if it['kind'] == 'design': return f"{it['species']}/{it['stage']}/design"
+    return f"{it['species']}/{it['stage']}/{it['action']}"
+
+def load_manifest():
+    with open(os.path.join(HERE, 'ai_art_manifest.json'), encoding='utf-8') as f:
+        return json.load(f)['items']
+
+def load_log(path):
+    """一鍵複製頁面的紀錄：{"log":[{"id":"K03","t":毫秒}, ...]} 或直接是陣列。"""
+    if not path: return []
+    with open(path, encoding='utf-8') as f: data = json.load(f)
+    ev = data['log'] if isinstance(data, dict) else data
+    return sorted(((e['t'] / 1000.0, e['id']) for e in ev if 'id' in e and 't' in e))
+
+# ---------------- 辨認 ----------------
+def identify(src, items, log):
+    ids = {it['id'] for it in items}
+    by_id = {it['id']: it for it in items}
+    known, new, named = {}, [], {}   # named：老師自己用代號開頭命名的圖（例如 D13-new.png），優先採用
+    sdir = os.path.join(src, SORTED)
+    for name in sorted(os.listdir(src)):
+        p = os.path.join(src, name)
+        if not name.lower().endswith('.png') or not os.path.isfile(p): continue
+        if name in LEGACY: known[LEGACY[name]] = p; continue
+        m = re.match(r'^([A-Z]\d+)(?![0-9])', name)
+        if m and m.group(1) in ids: named[m.group(1)] = p; continue
+        new.append(p)
+    if os.path.isdir(sdir):   # 已整理的圖優先於舊檔名
+        for name in sorted(os.listdir(sdir)):
+            m = re.match(r'^([A-Z]\d+)\.png$', name)
+            if m and m.group(1) in ids: known[item_key(by_id[m.group(1)])] = os.path.join(sdir, name)
+    # 已經整理過的原圖（內容和 已整理/ 裡某張一樣）不再當新圖
+    digest = lambda p: hashlib.sha1(open(p, 'rb').read()).hexdigest()
+    done = {digest(p) for p in known.values() if os.path.dirname(p) == sdir}
+    new = [p for p in new if digest(p) not in done]
+    new.sort(key=os.path.getmtime)
+    assigned = {}   # id -> path
+    report = []
+    for iid, p in named.items():
+        sp = os.path.join(sdir, f'{iid}.png')
+        if not (os.path.exists(sp) and open(sp, 'rb').read() == open(p, 'rb').read()):
+            assigned[iid] = p   # 會複製到 已整理/，取代舊圖
+        else:
+            known[item_key(by_id[iid])] = sp
+    # 有紀錄：用紀錄裡「第一次複製」的順序（已經有圖的代號跳過）；沒有紀錄：清單裡還沒有圖的代號。
+    # 依下載時間的先後一張對一張（ChatGPT 生圖要一段時間，常常是複製下一張之後才下載上一張，所以不用時間點硬配）。
+    if log:
+        seq = []
+        for _, iid in log:
+            if iid in by_id and iid not in seq and item_key(by_id[iid]) not in known: seq.append(iid)
+    else:
+        seq = [it['id'] for it in items if item_key(it) not in known]
+    seq = [i for i in seq if i not in assigned]
+    for p, iid in zip(new, seq): assigned[iid] = p
+    for p in new[len(seq):]: report.append((os.path.basename(p), None, '多出來的圖（可能是重畫的），請人工確認'))
+    for iid, p in assigned.items():
+        report.append((os.path.basename(p), iid, by_id[iid]['label'] if iid in by_id else '?'))
+    return known, assigned, report
+
+# ---------------- 影像處理 ----------------
+def load(p): return np.asarray(Image.open(p).convert('RGBA'))
+
+def components(rgba):
     m = rgba[..., 3] > 100
     lab, n = ndimage.label(m, structure=np.ones((3, 3)))
     sizes = ndimage.sum(m, lab, range(1, n + 1))
     return lab, sizes
 
 def keep(rgba, mode, thr=0.03):
-    """mode: 'all' | 'main' (largest component only) | 'big' (components >= 3% of largest)"""
+    """mode: 'all' | 'main' (largest component only) | 'big' (components >= thr of largest)"""
     lab, sizes = components(rgba)
-    if mode == 'all' or len(sizes) == 0: 
+    if mode == 'all' or len(sizes) == 0:
         m = rgba[..., 3] > 100
     else:
         big = sizes.max()
@@ -38,19 +124,15 @@ def bbox(rgba):
     ys, xs = np.nonzero(rgba[..., 3] > 100)
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
-def main_bbox(rgba): return bbox(keep(rgba, 'main'))
-
 def downsample(rgba, scale):
     """把 AI 假像素圖縮成真像素：每格取最多的顏色，外框深色優先。"""
     h, w = rgba.shape[:2]
     tw, th = max(1, round(w * scale)), max(1, round(h * scale))
-    img = Image.fromarray(rgba)
-    rgb = img.convert('RGB')
+    rgb = Image.fromarray(rgba).convert('RGB')
     q = rgb.quantize(colors=28, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     pal = np.array(q.getpalette()[:28 * 3]).reshape(-1, 3)
     qi = np.asarray(q).astype(int)
-    alpha = rgba[..., 3] > 100
-    qi = np.where(alpha, qi, -1)
+    qi = np.where(rgba[..., 3] > 100, qi, -1)
     dark = pal.sum(1) < 230
     out = np.zeros((th, tw, 4), np.uint8)
     for y in range(th):
@@ -59,8 +141,7 @@ def downsample(rgba, scale):
             x0, x1 = int(x * w / tw), max(int(x * w / tw) + 1, int((x + 1) * w / tw))
             cell = qi[y0:y1, x0:x1].ravel()
             vals, cnt = np.unique(cell, return_counts=True)
-            opaque = cell[cell >= 0]
-            if len(opaque) < 0.45 * len(cell): continue
+            if (cell >= 0).sum() < 0.45 * len(cell): continue
             dmask = np.array([v >= 0 and dark[v] for v in vals])
             if dmask.any() and cnt[dmask].sum() >= DARK * len(cell):
                 v = vals[dmask][cnt[dmask].argmax()]
@@ -71,21 +152,45 @@ def downsample(rgba, scale):
     return out
 
 def quads(rgba):
-    h, w = rgba.shape[:2]; hh, hw = h // 2, w // 2
-    return [rgba[:hh, :hw], rgba[:hh, hw:], rgba[hh:, :hw], rgba[hh:, hw:]]
+    """取出 4 格動畫。正方形圖 = 2×2；橫長條 = 一排 N 格（自動判斷 4/6/8 格，多於 4 格就平均挑 4 格）。"""
+    h, w = rgba.shape[:2]
+    if w < 1.4 * h:
+        hh, hw = h // 2, w // 2
+        return [rgba[:hh, :hw], rgba[:hh, hw:], rgba[hh:, :hw], rgba[hh:, hw:]]
+    col = (rgba[..., 3] > 100).sum(0)
+    on = np.concatenate([[False], col > 0, [False]]).astype(int)
+    starts, ends = np.nonzero(np.diff(on) == 1)[0], np.nonzero(np.diff(on) == -1)[0]
+    widths = ends - starts
+    gaps = starts[1:] - ends[:-1]
+    pitch = np.median(widths) + (np.median(gaps) if len(gaps) else 0)
+    x0, x1 = starts[0], ends[-1]
+    n = max(1, int(round((x1 - x0) / pitch)))
+    step = (x1 - x0) / n
+    cuts = [x0]
+    for k in range(1, n):   # 每條切線找附近最空的那一欄（格子間的空隙）
+        b = x0 + k * step; lo, hi = int(b - step / 4), int(b + step / 4)
+        win = col[lo:hi]; m = win.min(); idx = np.nonzero(win == m)[0]
+        cuts.append(lo + int(idx[len(idx) // 2]))
+    cuts.append(x1)
+    cells = [rgba[:, cuts[k]:cuts[k + 1]] for k in range(n)]
+    pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
+    return [cells[i] for i in pick]
 
-def place(frames_src, scale, mode='big', bottom=None, thr=0.03):
-    """frames_src: 同一張表裡的原始格子（座標一致）。用共同的位移放進 48x48，保留原圖的動作位移。"""
+def place(frames_src, scale, mode='big', thr=0.03, _fit=False):
+    """同一張表裡的格子用共同位移放進 F×F，保留原圖的動作位移；整體置中、貼底。"""
     small = []
     for fr in frames_src:
         fr = keep(fr, mode, thr)
+        if not (fr[..., 3] > 100).any():
+            small.append((np.zeros((1, 1, 4), np.uint8), 0, 0)); continue
         x0, y0, x1, y1 = bbox(fr)
-        s = downsample(fr[y0:y1, x0:x1], scale)
-        small.append((s, x0 * scale, y0 * scale))
-    # 共同位移：以所有格子主體（main）的範圍置中、貼底
+        small.append((downsample(fr[y0:y1, x0:x1], scale), x0 * scale, y0 * scale))
     mx0 = min(ox for s, ox, oy in small); mx1 = max(ox + s.shape[1] for s, ox, oy in small)
-    my1 = max(oy + s.shape[0] for s, ox, oy in small)
-    dx = (F - (mx1 - mx0)) / 2 - mx0; dy = (F - 2 if bottom is None else bottom) - my1
+    my0 = min(oy for s, ox, oy in small); my1 = max(oy + s.shape[0] for s, ox, oy in small)
+    over = max((mx1 - mx0) / (F - 2), (my1 - my0) / (F - 2))
+    if over > 1 and not _fit:   # 整組超出畫布（例如跳很高、身體很長）：整組縮小到放得下
+        return place(frames_src, scale / over * 0.98, mode, thr, _fit=True)
+    dx = (F - (mx1 - mx0)) / 2 - mx0; dy = (F - 2) - my1
     res = []
     for s, ox, oy in small:
         c = Image.new('RGBA', (F, F))
@@ -93,58 +198,100 @@ def place(frames_src, scale, mode='big', bottom=None, thr=0.03):
         res.append(c)
     return res
 
-def still(rgba, scale, mode='big'):
-    return place([rgba], scale, mode)[0]
-
+def still(rgba, scale, mode='big'): return place([rgba], scale, mode)[0]
 def shift(im, dx, dy):
     c = Image.new('RGBA', im.size); c.paste(im, (dx, dy), im); return c
-
+def scale_for(rgba, target_h, mode='main'):
+    x0, y0, x1, y1 = bbox(keep(rgba, mode)); return target_h / (y1 - y0)
+def scale_for_frames(frames, target_h):
+    """用 4 格主體高度的中位數（避免第 1 格剛好蹲下或跳起來時比例跑掉）。"""
+    hs = [bbox(keep(f, 'main'))[3] - bbox(keep(f, 'main'))[1] for f in frames if (f[..., 3] > 100).any()]
+    return target_h / float(np.median(hs))
 def sheet(frames):
     s = Image.new('RGBA', (F * 2, F * 2))
     for i, f in enumerate(frames): s.paste(f, ((i % 2) * F, (i // 2) * F))
     return s
 
-def save(path, frames):
-    p = os.path.join(OUT, path); os.makedirs(os.path.dirname(p), exist_ok=True)
-    sheet(frames).save(p)
+def bob_frames(b): return [b, shift(b, 0, 1), b, shift(b, 0, 1)]          # 待機：上下輕微起伏
+def hop_frames(b): return [b, shift(b, 0, -2), shift(b, 0, -3), shift(b, 0, -1)]  # 開心：小跳
+def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]              # 蛋：左右晃
 
-def scale_for(rgba, target_h, mode='main'):
-    x0, y0, x1, y1 = bbox(keep(rgba, mode)); return target_h / (y1 - y0)
+def build(src_by_key):
+    """回傳 {輸出相對路徑: PIL 圖}。"""
+    out = {}
+    for sp in ('chick', 'cat', 'dog'):
+        for st, H in STAGE_H.items():
+            g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
+            idle_scale = None
+            if g('idle'):
+                q = quads(load(g('idle'))); idle_scale = scale_for(q[0], H)
+                out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004)
+            for a in ('walk', 'happy'):
+                if g(a):
+                    q = quads(load(g(a))); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004)
+            if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
+                q = quads(load(g('sleep')))
+                if g('idle'):
+                    iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
+                    target_w = (bx[2] - bx[0]) * idle_scale * 1.15
+                    sx = bbox(keep(q[0], 'main')); sc = target_w / (sx[2] - sx[0])
+                else:
+                    sc = scale_for(q[0], H * 0.65)
+                out[f'{sp}/{st}/sleep.png'] = place(q, sc, thr=0.004)
+            if g('design') and (not g('idle') or not g('happy')):
+                d = load(g('design')); base = still(d, scale_for(d, H))
+                if not g('idle'): out[f'{sp}/{st}/idle.png'] = bob_frames(base)
+                if not g('happy'): out[f'{sp}/{st}/happy.png'] = hop_frames(base)
+    if src_by_key.get('egg/plain/design'):
+        e = load(src_by_key['egg/plain/design']); egg = still(e, scale_for(e, H_EGG))
+        out['egg/idle.png'] = [egg, egg, shift(egg, 1, 0), egg]
+        out['egg/happy.png'] = hop_frames(egg)
+        out['egg/sleep.png'] = [egg] * 4
+    hatch = src_by_key.get('egg/hatch/sheet')
+    hq = quads(load(hatch)) if hatch else None
+    for i, k in enumerate(['crack1', 'crack2', 'crack3']):
+        p = src_by_key.get(f'egg/{k}/design')
+        if p:
+            r = load(p); b = still(r, scale_for(r, H_EGG), mode='big')
+        elif hq is not None:
+            b = place([hq[i]], scale_for(hq[0], H_EGG), mode='main' if i < 2 else 'big')[0]
+        else:
+            continue
+        out[f'egg/{k}/idle.png'] = wobble(b)
+        out[f'egg/{k}/happy.png'] = hop_frames(b)
+        out[f'egg/{k}/sleep.png'] = [b] * 4
+    return {k: sheet(v) for k, v in out.items()}
 
-H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
-# ---------- 幼年期（4 張動作表）----------
-idle_q = quads(load('小雞-待機動畫.png'))
-s_baby = scale_for(idle_q[0], H_BABY)
-for act, fn in [('idle', '小雞-待機動畫.png'), ('walk', '小雞-行走動畫.png'), ('happy', '小雞-開心動畫.png'), ('sleep', '小雞-睡覺動畫.png')]:
-    q = quads(load(fn))
-    s = scale_for(q[0], H_BABY) if act != 'sleep' else s_baby
-    save(f'chick/baby/{act}.png', place(q, s, thr=0.004))
+def preview(sheets, path):
+    keys = sorted(sheets); cols = 6; cw, ch = F * 2 + 8, F * 2 + 22
+    rows = (len(keys) + cols - 1) // cols
+    img = Image.new('RGBA', (cols * cw, max(1, rows) * ch), (236, 236, 236, 255)); d = ImageDraw.Draw(img)
+    for i, k in enumerate(keys):
+        x, y = (i % cols) * cw, (i // cols) * ch
+        d.text((x + 4, y + 4), k.replace('.png', ''), fill=(0, 0, 0, 255))
+        img.alpha_composite(sheets[k], (x + 4, y + 18))
+    img.save(path)
 
-# ---------- 成長期、成熟期（只有一張靜態圖 → 自動做待機微動、開心跳跳）----------
-def bob_frames(base):   # 待機：上下輕微起伏
-    return [base, shift(base, 0, 1), base, shift(base, 0, 1)]
-def hop_frames(base):   # 開心：小跳
-    return [base, shift(base, 0, -2), shift(base, 0, -3), shift(base, 0, -1)]
-for stage, fn, h in [('teen', '小雞-成長期.png', H_TEEN), ('adult', '小雞-成熟期.png', H_ADULT)]:
-    src = load(fn)
-    base = still(src, scale_for(src, h))
-    save(f'chick/{stage}/idle.png', bob_frames(base))
-    save(f'chick/{stage}/happy.png', hop_frames(base))
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('src'); ap.add_argument('out')
+    ap.add_argument('--log'); ap.add_argument('--preview'); ap.add_argument('--dry-run', action='store_true')
+    a = ap.parse_args()
+    items = load_manifest(); by_id = {it['id']: it for it in items}
+    known, assigned, report = identify(a.src, items, load_log(a.log))
+    print('辨認結果：')
+    for name, iid, note in report: print(f'  {name}  →  {iid or "（未使用）"}  {note}')
+    if a.dry_run: return
+    sdir = os.path.join(a.src, SORTED); os.makedirs(sdir, exist_ok=True)
+    for iid, p in assigned.items():
+        dst = os.path.join(sdir, f'{iid}.png'); shutil.copy2(p, dst)
+        known[item_key(by_id[iid])] = dst
+    sheets = build(known)
+    for rel, im in sheets.items():
+        p = os.path.join(a.out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); im.save(p)
+    if a.preview: preview(sheets, a.preview)
+    missing = [f"{it['id']} {it['label']}" for it in items if item_key(it) not in known]
+    print(f'輸出 {len(sheets)} 張動作表。還沒有圖的代號（{len(missing)}）：' + '、'.join(missing))
 
-# ---------- 蛋 ----------
-egg_src = load('蛋-初始.png')
-egg = still(egg_src, scale_for(egg_src, H_EGG))
-def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]
-save('egg/idle.png', [egg, egg, shift(egg, 1, 0), egg])
-save('egg/happy.png', hop_frames(egg))
-save('egg/sleep.png', [egg] * 4)
-hq = quads(load('蛋-孵化動畫.png'))
-s_h = scale_for(hq[0], H_EGG)
-hatch = place(hq, s_h, mode='big')
-for i, k in enumerate(['crack1', 'crack2', 'crack3']):
-    b = place([hq[i]], s_h, mode='main' if i < 2 else 'big')[0]
-    save(f'egg/{k}/idle.png', wobble(b))
-    save(f'egg/{k}/happy.png', hop_frames(b))
-    save(f'egg/{k}/sleep.png', [b] * 4)
-save('_extra/egg_hatch.png', hatch)   # 孵化瞬間動畫（程式目前沒用到，先留著）
-print('done')
+if __name__ == '__main__':
+    main()
