@@ -145,8 +145,29 @@ def downsample(rgba, scale):
     return out
 
 def quads(rgba):
-    h, w = rgba.shape[:2]; hh, hw = h // 2, w // 2
-    return [rgba[:hh, :hw], rgba[:hh, hw:], rgba[hh:, :hw], rgba[hh:, hw:]]
+    """取出 4 格動畫。正方形圖 = 2×2；橫長條 = 一排 N 格（自動判斷 4/6/8 格，多於 4 格就平均挑 4 格）。"""
+    h, w = rgba.shape[:2]
+    if w < 1.4 * h:
+        hh, hw = h // 2, w // 2
+        return [rgba[:hh, :hw], rgba[:hh, hw:], rgba[hh:, :hw], rgba[hh:, hw:]]
+    col = (rgba[..., 3] > 100).sum(0)
+    on = np.concatenate([[False], col > 0, [False]]).astype(int)
+    starts, ends = np.nonzero(np.diff(on) == 1)[0], np.nonzero(np.diff(on) == -1)[0]
+    widths = ends - starts
+    gaps = starts[1:] - ends[:-1]
+    pitch = np.median(widths) + (np.median(gaps) if len(gaps) else 0)
+    x0, x1 = starts[0], ends[-1]
+    n = max(1, int(round((x1 - x0) / pitch)))
+    step = (x1 - x0) / n
+    cuts = [x0]
+    for k in range(1, n):   # 每條切線找附近最空的那一欄（格子間的空隙）
+        b = x0 + k * step; lo, hi = int(b - step / 4), int(b + step / 4)
+        win = col[lo:hi]; m = win.min(); idx = np.nonzero(win == m)[0]
+        cuts.append(lo + int(idx[len(idx) // 2]))
+    cuts.append(x1)
+    cells = [rgba[:, cuts[k]:cuts[k + 1]] for k in range(n)]
+    pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
+    return [cells[i] for i in pick]
 
 def place(frames_src, scale, mode='big', thr=0.03):
     """同一張表裡的格子用共同位移放進 F×F，保留原圖的動作位移；整體置中、貼底。"""
@@ -194,9 +215,15 @@ def build(src_by_key):
             for a in ('walk', 'happy'):
                 if g(a):
                     q = quads(load(g(a))); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for(q[0], H), thr=0.004)
-            if g('sleep'):   # 躺下比較矮：用同階段待機的比例，沒有的話用 0.65 倍高度
+            if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
                 q = quads(load(g('sleep')))
-                out[f'{sp}/{st}/sleep.png'] = place(q, idle_scale or scale_for(q[0], H * 0.65), thr=0.004)
+                if g('idle'):
+                    iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
+                    target_w = (bx[2] - bx[0]) * idle_scale * 1.15
+                    sx = bbox(keep(q[0], 'main')); sc = target_w / (sx[2] - sx[0])
+                else:
+                    sc = scale_for(q[0], H * 0.65)
+                out[f'{sp}/{st}/sleep.png'] = place(q, sc, thr=0.004)
             if g('design') and (not g('idle') or not g('happy')):
                 d = load(g('design')); base = still(d, scale_for(d, H))
                 if not g('idle'): out[f'{sp}/{st}/idle.png'] = bob_frames(base)
