@@ -17,20 +17,36 @@ const bodyEl = document.getElementById("body");
 let pet = null, userName = "", questCount = 0;
 // 配件（帽子、圍巾）戴不戴，記在這台電腦
 const wear = JSON.parse(localStorage.getItem("wear") || "{}");
+// 配件圖（32×32）自己的掛點：帽子 = 帽子圓頂的中間、最底下；圍巾 = 圈圈的中間、最上緣（跟 tools/make_accessory_anchors.py 一樣）
+const ITEM_ANCHOR = { hat: [13, 30, 23], scarf: [16, 2, 30] };
+const ANCHORS = window.PET_ACCESSORIES || {};
+function anchorFor(kind) {
+  // 每隻寵物、每個階段、每個動作、每一格動畫，各自量好的位置（x, y, 寬，以一格的大小為 1）
+  const a = (((ANCHORS[player.species] || {})[player.stage] || {})[player.action] || {})[kind];
+  if (a) return a[player.frame] || a[0];
+  // 沒量過的圖（以後新增的寵物）：用圖的輪廓大概估
+  const b = player.box || { top: 0, bottom: 1, headX: 0.5 };
+  const h = b.bottom - b.top;
+  return kind === "hat" ? [b.headX, b.top + Math.max(0.05, h * 0.12), 0.3] : [b.headX, b.top + h * 0.45, 0.25];
+}
+function placeOne(el, kind) {
+  if (el.hidden) return;
+  const [x, y, w] = anchorFor(kind);
+  const [ax, ay, aw] = ITEM_ANCHOR[kind];
+  const size = (w * PET_SIZE * 32) / aw, k = size / 32;
+  const left = player.facingLeft ? (1 - x) * PET_SIZE - (32 - ax) * k : x * PET_SIZE - ax * k;
+  el.style.width = el.style.height = `${size}px`;
+  el.style.left = `${left}px`; el.style.top = `${y * PET_SIZE - ay * k}px`;
+  el.classList.toggle("flip", player.facingLeft);
+}
 function placeAccessories() {
   const hat = document.getElementById("acc-hat"), scarf = document.getElementById("acc-scarf");
   const egg = !pet || pet.stage === "egg";
   hat.hidden = egg || !wear.hat || !T.unlocked(pet, "hat");
   scarf.hidden = egg || !wear.scarf || !T.unlocked(pet, "scarf");
-  const b = player.box || { top: 0, bottom: 1, headX: 0.5 };
-  const hx = (player.facingLeft ? 1 - b.headX : b.headX) * PET_SIZE;
-  const top = b.top * PET_SIZE, h = (b.bottom - b.top) * PET_SIZE;
-  // 帽子：帽沿（圖的最下面）壓在頭頂往下一點點
-  hat.style.left = `${hx - 32}px`; hat.style.top = `${top - 64 + Math.max(6, h * 0.12)}px`;
-  // 圍巾：放在頭和身體之間（大約身高 45% 的地方）
-  scarf.style.left = `${hx - 32}px`; scarf.style.top = `${top + h * 0.45 - 32}px`;
-  hat.classList.toggle("flip", player.facingLeft); scarf.classList.toggle("flip", player.facingLeft);
+  placeOne(hat, "hat"); placeOne(scarf, "scarf");
 }
+player.onframe = () => placeAccessories();
 let liveXp = 0; // 練習中、還沒上傳的經驗值（讓蛋在打字時慢慢裂開）
 let action = "idle", moodUntil = 0, walkDir = 1, walkUntil = 0, nextWalk = Date.now() + 8000;
 // 自己走動時，只在「家」附近約 3×2 個寵物大小的範圍內活動；拖曳到新位置後，那裡就是新的家

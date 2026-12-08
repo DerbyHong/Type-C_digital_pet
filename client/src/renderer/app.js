@@ -295,7 +295,9 @@ async function renderTexts() {
   }
   if (lang !== choice.lang) return;
   const texts = textsCache[lang];
-  list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}"><b>${esc(t.title)}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
+  // 已經完整打完過的文章標「已完成」（看目前選的模式；還沒選模式就看任何模式）
+  const doneIn = (t) => (t.completed_modes || []).some((m) => !choice.mode || m === choice.mode);
+  list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
     : `<p class="muted">老師還沒有放文章喔</p>`;
   $$("#text-list button").forEach((b) => (b.onclick = () => { choice.text = texts.find((t) => t.id === +b.dataset.id); renderTexts(); }));
   $("#start").disabled = !(choice.mode && choice.text);
@@ -530,6 +532,7 @@ async function finishPractice() {
   let res;
   try { res = await api.invoke("submit-practice", payload); }
   catch (err) { res = { error: err.message }; }
+  textsCache = {}; // 重新拿文章列表，才會標出剛打完的「已完成」
   showResult(c, duration, res, before);
 }
 

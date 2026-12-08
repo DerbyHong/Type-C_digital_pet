@@ -77,6 +77,9 @@
       if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
       if (this.key !== key) return;
       this.img = img; this.frame = 0;
+      // 實際用到的動作（沒有這個動作的圖時，會改用待機）：配件位置要照它來放
+      this.species = species; this.stage = stage;
+      this.action = img && img.src.endsWith(`/${action}.png`) ? action : "idle";
       this.box = img ? contentBox(img) : { top: 0, bottom: 1, headX: 0.5 };
       this.contentTop = this.box.top;
       if (this.onchange) this.onchange();
@@ -95,6 +98,7 @@
       if (this.facingLeft) { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
       ctx.drawImage(img, sx, sy, fw, fh, 0, 0, canvas.width, canvas.height);
       ctx.restore();
+      if (this.onframe) this.onframe(this.frame);
     }
   }
 

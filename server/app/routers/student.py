@@ -28,7 +28,20 @@ def list_texts(language: str | None = None, user: User = Depends(ready_user), db
     q = select(Text_).where(Text_.status == "published")
     if language:
         q = q.where(Text_.language == language)
-    return [text_payload(t) for t in db.scalars(q.order_by(Text_.sort_order, Text_.id))]
+    texts = list(db.scalars(q.order_by(Text_.sort_order, Text_.id)))
+    # 這位學生用哪些模式完整打完過這篇（打過的字數＝整篇字數就算完成）
+    done: dict[int, set[str]] = {}
+    ids = [t.id for t in texts]
+    if ids:
+        rows = db.execute(select(PracticeSession.text_id, PracticeSession.mode, PracticeSession.correct_units,
+                                 PracticeSession.wrong_units)
+                          .where(PracticeSession.user_id == user.id, PracticeSession.text_id.in_(ids)))
+        by_id = {t.id: t for t in texts}
+        for tid, mode, c, w in rows:
+            t = by_id[tid]
+            if c + w >= text_units(t.language, t.content, mode):
+                done.setdefault(tid, set()).add(mode)
+    return [{**text_payload(t), "completed_modes": sorted(done.get(t.id, ()))} for t in texts]
 
 
 class PetIn(BaseModel):
