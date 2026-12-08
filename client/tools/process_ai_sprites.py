@@ -58,14 +58,14 @@ def load_log(path):
 def identify(src, items, log):
     ids = {it['id'] for it in items}
     by_id = {it['id']: it for it in items}
-    known, new = {}, []
+    known, new, named = {}, [], {}   # named：老師自己用代號開頭命名的圖（例如 D13-new.png），優先採用
     sdir = os.path.join(src, SORTED)
     for name in sorted(os.listdir(src)):
         p = os.path.join(src, name)
         if not name.lower().endswith('.png') or not os.path.isfile(p): continue
         if name in LEGACY: known[LEGACY[name]] = p; continue
-        m = re.match(r'^([A-Z]\d+)\b', name)
-        if m and m.group(1) in ids: known[item_key(by_id[m.group(1)])] = p; continue
+        m = re.match(r'^([A-Z]\d+)(?![0-9])', name)
+        if m and m.group(1) in ids: named[m.group(1)] = p; continue
         new.append(p)
     if os.path.isdir(sdir):   # 已整理的圖優先於舊檔名
         for name in sorted(os.listdir(sdir)):
@@ -78,6 +78,12 @@ def identify(src, items, log):
     new.sort(key=os.path.getmtime)
     assigned = {}   # id -> path
     report = []
+    for iid, p in named.items():
+        sp = os.path.join(sdir, f'{iid}.png')
+        if not (os.path.exists(sp) and open(sp, 'rb').read() == open(p, 'rb').read()):
+            assigned[iid] = p   # 會複製到 已整理/，取代舊圖
+        else:
+            known[item_key(by_id[iid])] = sp
     # 有紀錄：用紀錄裡「第一次複製」的順序（已經有圖的代號跳過）；沒有紀錄：清單裡還沒有圖的代號。
     # 依下載時間的先後一張對一張（ChatGPT 生圖要一段時間，常常是複製下一張之後才下載上一張，所以不用時間點硬配）。
     if log:
@@ -86,6 +92,7 @@ def identify(src, items, log):
             if iid in by_id and iid not in seq and item_key(by_id[iid]) not in known: seq.append(iid)
     else:
         seq = [it['id'] for it in items if item_key(it) not in known]
+    seq = [i for i in seq if i not in assigned]
     for p, iid in zip(new, seq): assigned[iid] = p
     for p in new[len(seq):]: report.append((os.path.basename(p), None, '多出來的圖（可能是重畫的），請人工確認'))
     for iid, p in assigned.items():
