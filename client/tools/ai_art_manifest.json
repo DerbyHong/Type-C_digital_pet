@@ -1,0 +1,415 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "E1",
+   "chat": "egg",
+   "kind": "egg_still",
+   "species": "egg",
+   "stage": "crack1",
+   "action": null,
+   "label": "蛋 裂痕 1",
+   "en": "egg CRACK LEVEL 1 still sprite"
+  },
+  {
+   "id": "E2",
+   "chat": "egg",
+   "kind": "egg_still",
+   "species": "egg",
+   "stage": "crack2",
+   "action": null,
+   "label": "蛋 裂痕 2",
+   "en": "egg CRACK LEVEL 2 still sprite"
+  },
+  {
+   "id": "E3",
+   "chat": "egg",
+   "kind": "egg_still",
+   "species": "egg",
+   "stage": "crack3",
+   "action": null,
+   "label": "蛋 裂痕 3",
+   "en": "egg CRACK LEVEL 3 still sprite"
+  },
+  {
+   "id": "C1",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "teen",
+   "action": "walk",
+   "label": "小雞 成長期 走路",
+   "en": "TEEN stage WALK sprite sheet"
+  },
+  {
+   "id": "C2",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "teen",
+   "action": "happy",
+   "label": "小雞 成長期 開心",
+   "en": "TEEN stage HAPPY sprite sheet"
+  },
+  {
+   "id": "C3",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "teen",
+   "action": "sleep",
+   "label": "小雞 成長期 睡覺",
+   "en": "TEEN stage SLEEP sprite sheet"
+  },
+  {
+   "id": "C4",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "adult",
+   "action": "walk",
+   "label": "小雞 成熟期 走路",
+   "en": "ADULT stage WALK sprite sheet"
+  },
+  {
+   "id": "C5",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "adult",
+   "action": "happy",
+   "label": "小雞 成熟期 開心",
+   "en": "ADULT stage HAPPY sprite sheet"
+  },
+  {
+   "id": "C6",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "adult",
+   "action": "sleep",
+   "label": "小雞 成熟期 睡覺",
+   "en": "ADULT stage SLEEP sprite sheet"
+  },
+  {
+   "id": "C7",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "teen",
+   "action": "idle",
+   "label": "小雞 成長期 待機（可略過）",
+   "en": "TEEN stage IDLE sprite sheet"
+  },
+  {
+   "id": "C8",
+   "chat": "chick",
+   "kind": "sheet",
+   "species": "chick",
+   "stage": "adult",
+   "action": "idle",
+   "label": "小雞 成熟期 待機（可略過）",
+   "en": "ADULT stage IDLE sprite sheet"
+  },
+  {
+   "id": "K01",
+   "chat": "cat",
+   "kind": "design",
+   "species": "cat",
+   "stage": "baby",
+   "action": null,
+   "label": "小貓 幼年期 設計稿",
+   "en": "BABY stage character design (single still sprite)"
+  },
+  {
+   "id": "K02",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "baby",
+   "action": "idle",
+   "label": "小貓 幼年期 待機",
+   "en": "BABY stage IDLE sprite sheet"
+  },
+  {
+   "id": "K03",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "baby",
+   "action": "walk",
+   "label": "小貓 幼年期 走路",
+   "en": "BABY stage WALK sprite sheet"
+  },
+  {
+   "id": "K04",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "baby",
+   "action": "happy",
+   "label": "小貓 幼年期 開心",
+   "en": "BABY stage HAPPY sprite sheet"
+  },
+  {
+   "id": "K05",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "baby",
+   "action": "sleep",
+   "label": "小貓 幼年期 睡覺",
+   "en": "BABY stage SLEEP sprite sheet"
+  },
+  {
+   "id": "K06",
+   "chat": "cat",
+   "kind": "design",
+   "species": "cat",
+   "stage": "teen",
+   "action": null,
+   "label": "小貓 成長期 設計稿",
+   "en": "TEEN stage character design (single still sprite)"
+  },
+  {
+   "id": "K07",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "teen",
+   "action": "idle",
+   "label": "小貓 成長期 待機",
+   "en": "TEEN stage IDLE sprite sheet"
+  },
+  {
+   "id": "K08",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "teen",
+   "action": "walk",
+   "label": "小貓 成長期 走路",
+   "en": "TEEN stage WALK sprite sheet"
+  },
+  {
+   "id": "K09",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "teen",
+   "action": "happy",
+   "label": "小貓 成長期 開心",
+   "en": "TEEN stage HAPPY sprite sheet"
+  },
+  {
+   "id": "K10",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "teen",
+   "action": "sleep",
+   "label": "小貓 成長期 睡覺",
+   "en": "TEEN stage SLEEP sprite sheet"
+  },
+  {
+   "id": "K11",
+   "chat": "cat",
+   "kind": "design",
+   "species": "cat",
+   "stage": "adult",
+   "action": null,
+   "label": "小貓 成熟期 設計稿",
+   "en": "ADULT stage character design (single still sprite)"
+  },
+  {
+   "id": "K12",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "adult",
+   "action": "idle",
+   "label": "小貓 成熟期 待機",
+   "en": "ADULT stage IDLE sprite sheet"
+  },
+  {
+   "id": "K13",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "adult",
+   "action": "walk",
+   "label": "小貓 成熟期 走路",
+   "en": "ADULT stage WALK sprite sheet"
+  },
+  {
+   "id": "K14",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "adult",
+   "action": "happy",
+   "label": "小貓 成熟期 開心",
+   "en": "ADULT stage HAPPY sprite sheet"
+  },
+  {
+   "id": "K15",
+   "chat": "cat",
+   "kind": "sheet",
+   "species": "cat",
+   "stage": "adult",
+   "action": "sleep",
+   "label": "小貓 成熟期 睡覺",
+   "en": "ADULT stage SLEEP sprite sheet"
+  },
+  {
+   "id": "D01",
+   "chat": "dog",
+   "kind": "design",
+   "species": "dog",
+   "stage": "baby",
+   "action": null,
+   "label": "小狗 幼年期 設計稿",
+   "en": "BABY stage character design (single still sprite)"
+  },
+  {
+   "id": "D02",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "baby",
+   "action": "idle",
+   "label": "小狗 幼年期 待機",
+   "en": "BABY stage IDLE sprite sheet"
+  },
+  {
+   "id": "D03",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "baby",
+   "action": "walk",
+   "label": "小狗 幼年期 走路",
+   "en": "BABY stage WALK sprite sheet"
+  },
+  {
+   "id": "D04",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "baby",
+   "action": "happy",
+   "label": "小狗 幼年期 開心",
+   "en": "BABY stage HAPPY sprite sheet"
+  },
+  {
+   "id": "D05",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "baby",
+   "action": "sleep",
+   "label": "小狗 幼年期 睡覺",
+   "en": "BABY stage SLEEP sprite sheet"
+  },
+  {
+   "id": "D06",
+   "chat": "dog",
+   "kind": "design",
+   "species": "dog",
+   "stage": "teen",
+   "action": null,
+   "label": "小狗 成長期 設計稿",
+   "en": "TEEN stage character design (single still sprite)"
+  },
+  {
+   "id": "D07",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "teen",
+   "action": "idle",
+   "label": "小狗 成長期 待機",
+   "en": "TEEN stage IDLE sprite sheet"
+  },
+  {
+   "id": "D08",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "teen",
+   "action": "walk",
+   "label": "小狗 成長期 走路",
+   "en": "TEEN stage WALK sprite sheet"
+  },
+  {
+   "id": "D09",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "teen",
+   "action": "happy",
+   "label": "小狗 成長期 開心",
+   "en": "TEEN stage HAPPY sprite sheet"
+  },
+  {
+   "id": "D10",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "teen",
+   "action": "sleep",
+   "label": "小狗 成長期 睡覺",
+   "en": "TEEN stage SLEEP sprite sheet"
+  },
+  {
+   "id": "D11",
+   "chat": "dog",
+   "kind": "design",
+   "species": "dog",
+   "stage": "adult",
+   "action": null,
+   "label": "小狗 成熟期 設計稿",
+   "en": "ADULT stage character design (single still sprite)"
+  },
+  {
+   "id": "D12",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "adult",
+   "action": "idle",
+   "label": "小狗 成熟期 待機",
+   "en": "ADULT stage IDLE sprite sheet"
+  },
+  {
+   "id": "D13",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "adult",
+   "action": "walk",
+   "label": "小狗 成熟期 走路",
+   "en": "ADULT stage WALK sprite sheet"
+  },
+  {
+   "id": "D14",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "adult",
+   "action": "happy",
+   "label": "小狗 成熟期 開心",
+   "en": "ADULT stage HAPPY sprite sheet"
+  },
+  {
+   "id": "D15",
+   "chat": "dog",
+   "kind": "sheet",
+   "species": "dog",
+   "stage": "adult",
+   "action": "sleep",
+   "label": "小狗 成熟期 睡覺",
+   "en": "ADULT stage SLEEP sprite sheet"
+  }
+ ]
+}
