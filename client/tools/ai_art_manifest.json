@@ -410,6 +410,86 @@
    "action": "sleep",
    "label": "小狗 成熟期 睡覺",
    "en": "ADULT stage SLEEP sprite sheet"
+  },
+  {
+   "id": "I1",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "food",
+   "action": null,
+   "label": "道具 飼料碗",
+   "en": "item food"
+  },
+  {
+   "id": "I2",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "cookie",
+   "action": null,
+   "label": "道具 小餅乾",
+   "en": "item cookie"
+  },
+  {
+   "id": "I3",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "cake",
+   "action": null,
+   "label": "道具 蛋糕",
+   "en": "item cake"
+  },
+  {
+   "id": "I4",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "ball",
+   "action": null,
+   "label": "道具 球",
+   "en": "item ball"
+  },
+  {
+   "id": "I5",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "hat",
+   "action": null,
+   "label": "道具 帽子",
+   "en": "item hat"
+  },
+  {
+   "id": "I6",
+   "chat": "items",
+   "kind": "item",
+   "species": "item",
+   "stage": "scarf",
+   "action": null,
+   "label": "道具 圍巾",
+   "en": "item scarf"
+  },
+  {
+   "id": "B1",
+   "chat": "items",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "grass",
+   "action": null,
+   "label": "背景 草原",
+   "en": "background grass"
+  },
+  {
+   "id": "B2",
+   "chat": "items",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "stars",
+   "action": null,
+   "label": "背景 星空",
+   "en": "background stars"
   }
  ]
 }
