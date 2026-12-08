@@ -245,7 +245,7 @@ function editUser(u) {
   document.getElementById("f").onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target)); body.active = e.target.active.checked;
-    try { await api(`/api/admin/users/${u.id}`, { method: "PUT", json: body }); toast("已儲存"); location.hash = "#/accounts"; }
+    try { await api(`/api/admin/users/${u.id}`, { method: "PUT", json: body }); toast("已儲存"); go("#/accounts"); }
     catch (err) { document.getElementById("err").textContent = err.message; }
   };
 }
@@ -359,6 +359,12 @@ async function route() {
   } catch (err) { $app.innerHTML = `<div class="card error">${esc(err.message)}</div>`; }
 }
 window.addEventListener("hashchange", route);
+// 換頁：網址沒變（例如在「編輯帳號」畫面時網址還是 #/accounts）也要重新畫
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a && a.getAttribute("href") === location.hash) { e.preventDefault(); route(); }
+});
 
 let health = null;
 function showDownload() {
