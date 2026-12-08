@@ -8,17 +8,25 @@ test("注音拆鍵：一聲補空白、輕聲", () => {
   assert.deepStrictEqual(T.zhuyinToKeys("˙ㄗ").map((k) => k.code), ["KeyY", "Digit7"]);
 });
 
-test("注音輸入模式：按錯過的字算錯字，標點要按 Shift", () => {
+test("注音輸入模式：按錯過的字算錯字，標點用微軟新注音打法（Ctrl）", () => {
   const d = new T.ZhuyinDrill("床，光「」", ["ㄔㄨㄤˊ", "", "ㄍㄨㄤ", "", ""]);
   assert.equal(d.units, 3); // 床、，、光（「」不練）
   for (const c of ["KeyT", "KeyJ", "Semicolon", "Digit6"]) d.press(c);
   assert.equal(d.correct, 1);
-  assert.equal(d.press("Comma", false).ok, false); // 沒按 Shift
-  assert.equal(d.press("Comma", true).ok, true);
+  assert.equal(d.press("Comma").ok, false); // 沒按 Ctrl
+  assert.equal(d.press("Comma", { shift: true }).ok, false); // 舊的 Shift 打法不算
+  assert.equal(d.press("Comma", { ctrl: true }).ok, true); // 微軟新注音：Ctrl+,
   assert.equal(d.press("KeyQ").ok, false);
   for (const c of ["KeyE", "KeyJ", "Semicolon", "Space"]) d.press(c);
   assert.equal(d.done, true);
   assert.deepStrictEqual([d.correct, d.wrong, d.mistakes], [1, 2, ["，", "ㄍ"]]);
+  const q = new T.ZhuyinDrill("？！：。", ["", "", "", ""]);
+  assert.equal(q.press("Slash", { ctrl: true }).ok, false); // 問號要 Ctrl+Shift+/
+  assert.equal(q.press("Slash", { ctrl: true, shift: true }).ok, true);
+  assert.equal(q.press("Digit1", { ctrl: true, shift: true }).ok, true);
+  assert.equal(q.press("Semicolon", { ctrl: true, shift: true }).ok, true);
+  assert.equal(q.press("Period", { ctrl: true }).ok, true);
+  assert.equal(q.done, true);
   assert.equal(T.completionBonus("zhuyin", 3), 2);
   assert.equal(T.completionBonus("text", 3), 0);
 });

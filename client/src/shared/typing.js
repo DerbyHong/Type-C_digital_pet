@@ -18,8 +18,10 @@
     "ˊ": "Digit6", "ˇ": "Digit3", "ˋ": "Digit4", "˙": "Digit7", " ": "Space",
   };
   const TONE_MARKS = "ˊˇˋ˙";
-  // 注音輸入模式也要練標點：微軟注音是按住 Shift 再按這些鍵（要和伺服器 ZHUYIN_PUNCT 一致）
+  // 注音輸入模式也要練標點：照學校教的「微軟新注音」打法，按住 Ctrl 再按符號鍵（要和伺服器 ZHUYIN_PUNCT 一致）
+  // ，＝Ctrl+,　。＝Ctrl+.　？＝Ctrl+Shift+/　！＝Ctrl+Shift+1　：＝Ctrl+Shift+;
   const PUNCT_KEYS = { "，": "Comma", "。": "Period", "？": "Slash", "！": "Digit1", "：": "Semicolon" };
+  const PUNCT_SHIFT = { "？": true, "！": true, "：": true };
   const KEY_TO_SYMBOL = Object.fromEntries(Object.entries(ZHUYIN_KEYS).map(([s, c]) => [c, s]));
 
   // 畫面上的大千鍵盤（每列：按鍵代碼）
@@ -64,7 +66,7 @@
       this.chars = [...content];
       this.items = [];
       this.chars.forEach((ch, idx) => {
-        if (PUNCT_KEYS[ch]) { this.items.push({ idx, char: ch, punct: true, keys: [{ symbol: ch, code: PUNCT_KEYS[ch], shift: true }] }); return; }
+        if (PUNCT_KEYS[ch]) { this.items.push({ idx, char: ch, punct: true, keys: [{ symbol: ch, code: PUNCT_KEYS[ch], ctrl: true, shift: !!PUNCT_SHIFT[ch] }] }); return; }
         const keys = zhuyinToKeys(zhuyin && zhuyin[idx]);
         if (isCJK(ch) && keys.length) this.items.push({ idx, char: ch, keys });
       });
@@ -76,12 +78,12 @@
     get current() { return this.items[this.pos]; }
     get expected() { return this.done ? null : this.current.keys[this.keyPos]; }
     get units() { return this.items.length; }
-    /** 回傳 {ok, finishedChar, charCorrect}。shift：有沒有按住 Shift（標點要按住、注音不要） */
-    press(code, shift = false) {
+    /** 回傳 {ok, finishedChar, charCorrect}。mods：{ctrl, shift} 有沒有按住 Ctrl／Shift（標點要按、注音不要） */
+    press(code, mods = {}) {
       if (this.done || !KEY_TO_SYMBOL[code]) return { ignored: true };
       this.totalKeys++;
       const exp = this.expected;
-      if (code !== exp.code || !!shift !== !!exp.shift) {
+      if (code !== exp.code || !!mods.shift !== !!exp.shift || !!mods.ctrl !== !!exp.ctrl) {
         if (!this.hadError) this.mistakes.push(exp.symbol === " " ? "一聲（空白鍵）" : exp.symbol);
         this.hadError = true;
         return { ok: false, expected: exp, got: KEY_TO_SYMBOL[code] };
@@ -198,5 +200,5 @@
   /** 注音輸入模式整篇打完的額外獎勵（要和伺服器 completion_bonus 一致） */
   function completionBonus(mode, totalUnits) { return mode === "zhuyin" ? Math.ceil(totalUnits / 2) : 0; }
 
-  return { PUNCT_KEYS, ZHUYIN_KEYS, KEY_TO_SYMBOL, KEYBOARD_ROWS, FINGER, FINGER_NAMES, zhuyinToKeys, isCJK, ZhuyinDrill, LetterDrill, compareChinese, compareEnglish, MinuteTracker, LIMITS, xpFor, completionBonus };
+  return { PUNCT_KEYS, PUNCT_SHIFT, ZHUYIN_KEYS, KEY_TO_SYMBOL, KEYBOARD_ROWS, FINGER, FINGER_NAMES, zhuyinToKeys, isCJK, ZhuyinDrill, LetterDrill, compareChinese, compareEnglish, MinuteTracker, LIMITS, xpFor, completionBonus };
 });

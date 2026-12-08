@@ -28,7 +28,18 @@ $$("canvas[data-sprite]").forEach((c) => {
 });
 
 // ---------- 狀態 ----------
-api.on("state", (s) => { state = s; updatePending(); if ($("#s-home").classList.contains("active")) renderHome(); });
+api.on("state", (s) => {
+  const wasLoggedIn = !!(state.user);
+  state = s; updatePending();
+  // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
+  if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  if ($("#s-home").classList.contains("active")) renderHome();
+});
+function leavePractice() {
+  if (current) { clearInterval(current.clock); current.finished = true; current = null; }
+  $("#rest").hidden = true;
+  textsCache = {};
+}
 function updatePending() {
   const el = $("#pending");
   el.hidden = !state.pending;
@@ -153,9 +164,14 @@ function renderHome() {
   drawPet($("#home-pet"), p.species, petVisualStage(p), "idle");
   $("#pet-name").textContent = p.name;
   $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
-  const span = p.level_xp_next - p.level_xp_start;
-  $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
-  $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
+  if (p.level_xp_next == null) { // 滿級
+    $("#xp-fill").style.width = "100%";
+    $("#xp-text").textContent = `經驗值 ${p.xp}，已經是最高等級 Lv.${p.level}！`;
+  } else {
+    const span = p.level_xp_next - p.level_xp_start;
+    $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
+    $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
+  }
   const guide = $("#guide");
   guide.hidden = p.stage !== "egg";
   const left = Math.max(0, (p.hatch_xp || 20) - p.xp);
@@ -221,11 +237,12 @@ function keyboardHTML(zhuyin) {
     return `<div class="${cls}" data-code="${code}">${code === "Space" ? (zhuyin ? "空白鍵（一聲）" : "空白鍵") : zhuyin ? `<small>${KEY_LABEL(code)}</small>${sym || ""}` : KEY_LABEL(code)}</div>`;
   }).join("")}</div>`).join("")}</div>`;
 }
-function highlightKey(code, wrongCode, shift = false) {
+function comboText(k) { return ["Ctrl", k.shift ? "Shift" : null, KEY_LABEL(k.code)].filter(Boolean).join(" ＋ "); }
+function highlightKey(code, wrongCode, combo = null) {
   $$(".key").forEach((k) => { k.classList.toggle("next", k.dataset.code === code); k.classList.remove("wrong"); });
   if (wrongCode) { const k = $(`.key[data-code="${wrongCode}"]`); if (k) { k.classList.add("wrong"); setTimeout(() => k.classList.remove("wrong"), 300); } }
   const f = T.FINGER[code];
-  if (shift) { $("#finger").textContent = `按住 Shift，再用${T.FINGER_NAMES[f] ?? ""}按「${KEY_LABEL(code)}」鍵`; return; }
+  if (combo) { $("#finger").textContent = `微軟新注音打法：按住 ${combo.shift ? "Ctrl 和 Shift" : "Ctrl"}，再用${T.FINGER_NAMES[f] ?? ""}按「${KEY_LABEL(code)}」鍵`; return; }
   const sym = current && current.mode === "zhuyin" && code !== "Space" ? `${T.KEY_TO_SYMBOL[code]}（${KEY_LABEL(code)} 鍵）` : code === "Space" ? "空白鍵" : `「${KEY_LABEL(code)}」鍵`;
   $("#finger").textContent = code ? `用${T.FINGER_NAMES[f] ?? ""}按 ${sym}` : "";
 }
@@ -298,9 +315,9 @@ function drawZhuyin(wrongCode) {
   const it = d.current;
   $("#big-char").textContent = it.char;
   $("#keys-need").innerHTML = it.punct
-    ? `<span class="next" style="width:auto;padding:0 12px;font-size:22px">Shift ＋ ${esc(KEY_LABEL(it.keys[0].code))}</span>`
+    ? `<span class="next" style="width:auto;padding:0 12px;font-size:22px">${esc(comboText(it.keys[0]))}</span>`
     : it.keys.map((k, i) => `<span class="${i < d.keyPos ? "done" : i === d.keyPos ? "next" : ""}">${k.symbol === " " ? "␣" : esc(k.symbol)}</span>`).join("");
-  highlightKey(d.expected.code, wrongCode, d.expected.shift);
+  highlightKey(d.expected.code, wrongCode, d.expected.ctrl ? d.expected : null);
 }
 
 // 字母輸入模式
@@ -324,13 +341,14 @@ function drawLetter(wrongCode) {
 document.addEventListener("keydown", (e) => {
   if (!current || current.finished || !$("#s-practice").classList.contains("active")) return;
   if (current.mode === "text") return; // 文字模式交給輸入框
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.altKey || e.metaKey) return;
+  if (e.ctrlKey && current.mode !== "zhuyin") return; // 注音模式的標點要按 Ctrl（微軟新注音打法）
   if (e.key === "Process") { info("目前是中文輸入法，請按 Shift 切換成英文（或關掉輸入法）再按"); e.preventDefault(); return; }
   const d = current.drill;
   let r;
   if (current.mode === "zhuyin") {
     if (e.code === "Space" || T.KEY_TO_SYMBOL[e.code]) e.preventDefault();
-    r = d.press(e.code, e.shiftKey);
+    r = d.press(e.code, { shift: e.shiftKey, ctrl: e.ctrlKey });
   } else {
     if (e.key.length !== 1) return;
     e.preventDefault();
