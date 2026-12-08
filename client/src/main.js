@@ -249,6 +249,15 @@ const handlers = {
       throw e;
     }
   },
+  // 把飼料餵給寵物（amount 不填 = 全部餵完）。飼料要餵了才會變成經驗值
+  "feed-food": async (amount) => {
+    const res = await call("POST", "/api/pet/feed", amount ? { amount } : {});
+    session.user.pet = res.pet;
+    broadcast();
+    if (tray) tray.rebuild();
+    return res;
+  },
+  "pet-act": ({ a, arg }) => { if (petWin) petWin.webContents.send("pet:act", { a, arg }); },
   "pet-say": ({ text, mood }) => say(text, mood),
   "pet-live": (xp) => { if (petWin) petWin.webContents.send("pet:live", xp); },
   "pet-mood": (mood) => { if (petWin) petWin.webContents.send("pet:mood", mood); },
@@ -261,10 +270,14 @@ const handlers = {
   },
   "pet-menu": ({ sleeping }) => {
     if (!petWin) return;
-    const act = (a) => () => petWin.webContents.send("pet:act", a);
+    const act = (a, arg) => () => petWin.webContents.send("pet:act", { a, arg });
+    const pet = session && session.user.pet;
+    const food = pet && pet.hatched ? pet.food || 0 : 0;
     Menu.buildFromTemplate([
+      { label: food ? `🥣 餵飼料（還有 ${food} 顆）` : "🥣 餵飼料（沒有飼料，去打字賺飼料吧）", enabled: food > 0, click: act("eat", 10) },
+      ...(food > 10 ? [{ label: `🥣 一次餵完 ${food} 顆`, click: act("eat", null) }] : []),
       { label: "摸摸牠", click: act("pet") },
-      { label: "餵牠吃點心", click: act("feed") },
+      { label: "給牠吃點心", click: act("feed") },
       sleeping ? { label: "叫醒牠", click: act("wake") } : { label: "讓牠睡一下", click: act("sleep") },
       { type: "separator" },
       ...trayItems(),

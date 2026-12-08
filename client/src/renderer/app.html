@@ -105,6 +105,11 @@
       <p id="pet-stage" class="muted"></p>
       <div class="xp"><span id="xp-fill"></span></div>
       <p id="xp-text" class="muted"></p>
+      <div id="feed-box" class="feed-box" hidden>
+        <p>🥣 飼料 <b id="food-n"></b> 顆</p>
+        <p class="muted small">練習打字可以換到飼料，餵給寵物吃才會變成經驗值喔！</p>
+        <div class="row"><button id="feed-10">餵 10 顆</button><button class="gray" id="feed-all">全部餵完</button></div>
+      </div>
     </aside>
     <div class="steps">
       <div id="guide" class="guide" hidden></div>
@@ -136,7 +141,7 @@
     <span>✔ 正確 <b id="p-correct">0</b></span>
     <span>✘ 錯誤 <b id="p-wrong">0</b></span>
     <span>剩下 <b id="p-left">0</b></span>
-    <span class="xp-live">⭐ 經驗值 <b id="p-xp">+0</b></span>
+    <span class="xp-live"><span id="p-xp-label">⭐ 經驗值</span> <b id="p-xp">+0</b></span>
     <button class="ghost" id="p-finish">結束練習</button>
   </header>
   <div id="p-warn" class="warn-bar" hidden></div>
@@ -153,9 +158,10 @@
       <div>正確字數<b id="r-correct"></b></div>
       <div>錯字數<b id="r-wrong"></b></div>
       <div>用時<b id="r-time"></b></div>
-      <div>經驗值<b id="r-xp"></b></div>
+      <div><span id="r-xp-label">經驗值</span><b id="r-xp"></b></div>
     </div>
     <p id="r-note" class="muted"></p>
+    <button class="big feed" id="r-feed" hidden>🥣 餵寵物吃飼料</button>
     <div class="row"><button class="gray big" id="r-home">回首頁</button><button class="big" id="r-again">再練一次</button></div>
   </div>
 </section>

@@ -108,3 +108,9 @@ header.top #who { flex: 1; }
 .version { position: fixed; right: 12px; bottom: 6px; font-size: 13px; color: #a09383; pointer-events: none; }
 .version.warn { color: #c44d3a; font-weight: bold; }
 .overlay { position: fixed; inset: 0; background: rgba(59,42,32,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
+
+.feed-box { margin-top: 12px; background: #fff3c4; border-radius: 14px; padding: 10px 12px; }
+.feed-box p { margin: 4px 0; }
+.feed-box .small { font-size: 13px; }
+.feed-box button { padding: 8px 6px; font-size: 15px; }
+button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }

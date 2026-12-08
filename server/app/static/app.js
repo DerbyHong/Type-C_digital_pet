@@ -132,6 +132,7 @@ async function renderStudent(id) {
       <div>寵物<b>${p ? `${esc(p.name)}・${esc(p.species_name)}` : "尚未領養"}</b></div>
       <div>等級<b>${p ? `Lv.${p.level}（${esc(p.stage_name)}）` : "—"}</b></div>
       <div>經驗值<b>${p ? p.xp : 0}</b></div>
+      <div>還沒餵的飼料<b>${p ? p.food || 0 : 0}</b></div>
       <div>練習次數<b>${d.sessions.length}</b></div>
     </div>
     <div class="row" style="margin-top:16px">
@@ -146,7 +147,7 @@ async function renderStudent(id) {
     { key: "started_at", label: "日期" }, { key: "language", label: "語言" }, { key: "mode", label: "模式" },
     { key: "title", label: "文章" }, { key: "correct", label: "正確" }, { key: "wrong", label: "錯誤" },
     { key: "duration_sec", label: "用時", render: (r) => `${Math.floor(r.duration_sec / 60)} 分 ${r.duration_sec % 60} 秒` },
-    { key: "xp", label: "經驗值" },
+    { key: "xp", label: "獲得點數" },
     { label: "反作弊", render: (r) => r.flagged || r.flag_reasons.length ? `<span class="tag warn" title="${esc(r.flag_reasons.join("\n"))}">${esc(r.flag_reasons.join("；"))}</span>` : "" },
   ], d.sessions);
   document.getElementById("reset").onclick = async () => {

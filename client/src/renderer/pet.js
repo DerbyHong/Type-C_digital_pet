@@ -28,6 +28,9 @@ const PET_LINES = {
 };
 const FOOD = { chick: "🌽", cat: "🐟", dog: "🦴" };
 const FOOD_LINES = ["好好吃！謝謝你！", "哇～是我最喜歡的！", "吃飽了，有力氣陪你練習了！"];
+const EAT_LINES = ["嗯嗯～飼料好香！", "吃飽飽，長大大！", "謝謝你努力打字換來的飼料！", "好好吃！我覺得自己變強了！"];
+const HUNGRY_LINES = ["我肚子餓了～右鍵選「餵飼料」餵我好不好？", "你打字換來的飼料，可以餵我吃嗎？", "咕嚕咕嚕……好想吃飼料喔！"];
+const food = () => (pet && pet.hatched ? pet.food || 0 : 0);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
@@ -35,10 +38,12 @@ function render() {
   if (!pet) return;
   player.set(pet.species, petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
+  const fb = document.getElementById("food");
+  fb.hidden = !food(); fb.textContent = `🥣${food()}`;
   const max = pet.level_xp_next == null;
   const span = max ? 1 : pet.level_xp_next - pet.level_xp_start;
   document.getElementById("xpbar").style.width = max ? "100%" : `${Math.min(100, ((pet.xp - pet.level_xp_start) / span) * 100)}%`;
-  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（${max ? "已滿級" : `下一級 ${pet.level_xp_next}`}）\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
+  petEl.title = `${pet.name}｜${pet.stage_name}｜經驗值 ${pet.xp}（${max ? "已滿級" : `下一級 ${pet.level_xp_next}`}）${food() ? `｜飼料 ${food()} 顆` : ""}\n左鍵：打開／收起練習視窗　右鍵：選單　滑鼠來回摸：摸摸牠`;
 }
 
 let bubbleTimer;
@@ -77,6 +82,24 @@ const interact = {
     fx.appendChild(f);
     setTimeout(() => { f.remove(); setMood("happy", 3000); hearts(3); say(pick(FOOD_LINES), 3000); }, 700);
   },
+  // 餵飼料：飼料會變成經驗值（amount 是 null 就全部餵完）
+  async eat(amount) {
+    if (!pet) return;
+    if (pet.stage === "egg") { say("蛋還不會吃東西喔！先打字讓我孵出來吧！", 3000); return; }
+    if (!food()) { say("沒有飼料了……去打字幫我賺飼料吧！", 3000); return; }
+    if (action === "sleep") interact.wake();
+    const bowl = document.createElement("div");
+    bowl.className = "food"; bowl.textContent = "🥣";
+    fx.appendChild(bowl);
+    let res;
+    try { res = await api.invoke("feed-food", amount); }
+    catch (err) { bowl.remove(); say(err.message || "現在連不上學校伺服器，等一下再餵我吧！", 4000); return; }
+    setTimeout(() => {
+      bowl.remove(); setMood("happy", 3500); hearts(res.level_up ? 8 : 4);
+      const p = res.pet;
+      say(res.stage_up ? `我長大了！變成${p.stage_name}了！謝謝你！` : res.level_up ? `升級了！我現在是 Lv.${p.level}！（經驗值 +${res.fed}）` : `${pick(EAT_LINES)}（經驗值 +${res.fed}）`, 4000);
+    }, 700);
+  },
   sleep() { if (pet) { setMood("sleep", 60000); say("呼……我睡一下喔……Zzz", 3000); } },
   wake() { if (pet) { setMood("happy", 2000); say("嗯？早安！我醒了！", 3000); } },
 };
@@ -97,7 +120,7 @@ api.on("pet:live", (xp) => {
   if (now !== was && now !== "egg") say(now === "egg-crack3" ? "喀啦喀啦……我快出來了！" : "（蛋殼裂開了一點點！）", 3000);
 });
 api.on("pet:mood", (m) => setMood(m, m === "sleep" ? 60000 : 4000));
-api.on("pet:act", (a) => interact[a] && interact[a]());
+api.on("pet:act", ({ a, arg }) => interact[a] && interact[a](arg));
 api.invoke("get-state").then((s) => { pet = s.user && s.user.pet; render(); });
 api.invoke("pet-pos").then((r) => { if (r) { home = { x: r.x, y: r.y }; applyMove(r); } });
 
@@ -136,7 +159,7 @@ setInterval(async () => {
 // 每隔幾分鐘說一句話
 setInterval(() => {
   if (!pet || !bubble.hidden || action === "sleep") return;
-  say(pick(pet.stage === "egg" ? EGG_LINES : IDLE_LINES));
+  say(pick(pet.stage === "egg" ? EGG_LINES : food() ? HUNGRY_LINES : IDLE_LINES));
 }, 3 * 60 * 1000);
 
 // ---------- 滑鼠 ----------

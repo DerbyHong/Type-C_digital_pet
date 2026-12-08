@@ -117,18 +117,52 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     db.add(session)
     before = pet_info(user.pet)
     hatched_now = False
-    user.pet.xp += xp
-    if not user.pet.hatched and user.pet.xp >= HATCH_XP:
-        user.pet.hatched = True
-        hatched_now = True
+    # 練習得到的是「飼料」，要學生自己餵給寵物才會變成經驗值。
+    # 還是蛋的時候，先拿來孵蛋（蛋不會吃東西），孵化後多出來的變成飼料。
+    pet = user.pet
+    to_egg = 0
+    if not pet.hatched:
+        to_egg = min(xp, max(0, HATCH_XP - pet.xp))
+        pet.xp += to_egg
+        if pet.xp >= HATCH_XP:
+            pet.hatched = True
+            hatched_now = True
+    food = xp - to_egg
+    pet.food = (pet.food or 0) + food
     db.commit()
     after = pet_info(user.pet)
     return {
         "xp_awarded": xp, "bonus_xp": bonus, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
+        "egg_xp": to_egg, "food_awarded": food,
         "pet": after, "hatched_now": hatched_now,
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,
     }
+
+
+class FeedIn(BaseModel):
+    amount: int | None = Field(default=None, ge=1)  # 不填 = 全部餵完
+
+
+@router.post("/pet/feed")
+def feed_pet(body: FeedIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """把飼料餵給寵物，飼料變成經驗值。"""
+    pet = user.pet
+    if not pet:
+        raise HTTPException(400, "你還沒有寵物")
+    if not pet.hatched:
+        raise HTTPException(400, "蛋還不會吃東西，先打字讓牠孵出來吧！")
+    have = pet.food or 0
+    if have <= 0:
+        raise HTTPException(400, "沒有飼料了，去打字賺飼料吧！")
+    amount = have if body.amount is None else min(body.amount, have)
+    before = pet_info(pet)
+    pet.food = have - amount
+    pet.xp += amount
+    db.commit()
+    after = pet_info(pet)
+    return {"fed": amount, "pet": after,
+            "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"]}
 
 
 @router.get("/practice/recent")

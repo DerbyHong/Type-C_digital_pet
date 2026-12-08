@@ -67,6 +67,7 @@ def pet_info(pet) -> dict | None:
         "hatched": pet.hatched,
         "hatch_xp": HATCH_XP,
         "max_level": MAX_LEVEL,
+        "food": pet.food or 0,
     }
 
 

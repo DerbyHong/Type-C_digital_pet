@@ -23,10 +23,18 @@ def test_student_flow(client, admin):
             "started_at": "2026-12-07T09:00:00+08:00", "duration_sec": 90, "correct_units": 18,
             "wrong_units": 2, "minutes": [{"correct": 12}, {"correct": 6}], "mistakes": ["霜", "鄉"]}
     r = client.post("/api/practice", json=body, headers=s).json()
+    # 36 點：20 點拿去孵蛋，剩下 16 顆變成飼料
     assert r["xp_awarded"] == 36 and r["hatched_now"] and r["pet"]["stage"] == "baby"
+    assert (r["egg_xp"], r["food_awarded"], r["pet"]["xp"], r["pet"]["food"]) == (20, 16, 20, 16)
     # 補傳重複送出不會重複加分
     r2 = client.post("/api/practice", json=body, headers=s).json()
-    assert r2["duplicate"] and r2["pet"]["xp"] == 36
+    assert r2["duplicate"] and r2["pet"]["food"] == 16
+    # 自己餵飼料才會變成經驗值
+    f = client.post("/api/pet/feed", json={"amount": 10}, headers=s).json()
+    assert (f["fed"], f["pet"]["xp"], f["pet"]["food"]) == (10, 30, 6)
+    f = client.post("/api/pet/feed", json={}, headers=s).json()  # 全部餵完
+    assert (f["fed"], f["pet"]["xp"], f["pet"]["food"]) == (6, 36, 0)
+    assert client.post("/api/pet/feed", json={}, headers=s).status_code == 400  # 沒飼料了
 
     # 打太少還不會孵化
     s2 = make_student(client, admin, "s009")
@@ -36,6 +44,9 @@ def test_student_flow(client, admin):
     assert not r["hatched_now"] and r["pet"]["stage"] == "egg" and r["pet"]["xp"] == 5
     more = dict(few, client_id="few00002", correct_units=15, minutes=[{"correct": 15, "keys": 60}])
     assert client.post("/api/practice", json=more, headers=s2).json()["hatched_now"]
+    egg = make_student(client, admin, "s010")
+    client.post("/api/pet", json={"species": "dog"}, headers=egg)
+    assert client.post("/api/pet/feed", json={}, headers=egg).status_code == 400  # 蛋不會吃東西
 
     body2 = dict(body, client_id="zhuyin001", mode="zhuyin", minutes=[{"correct": 18, "keys": 60}])
     assert client.post("/api/practice", json=body2, headers=s).json()["xp_awarded"] == 18
@@ -44,6 +55,7 @@ def test_student_flow(client, admin):
                 minutes=[{"correct": 22, "keys": 80}])
     r = client.post("/api/practice", json=done, headers=s).json()
     assert (r["xp_awarded"], r["bonus_xp"]) == (34, 12)
+    assert r["pet"]["food"] == 18 + 34 and r["pet"]["xp"] == 36  # 沒餵之前經驗值不變
 
     bad = dict(body, client_id="bad00001", mode="letter")
     assert client.post("/api/practice", json=bad, headers=s).status_code == 400
