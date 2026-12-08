@@ -6,9 +6,9 @@
 辨認圖片（老師不用改檔名）：
 1. 舊檔名（例如「小雞-待機動畫.png」）和「已整理/<代號>.png」直接認得。
 2. 其他新下載的圖（ChatGPT 給的亂數檔名）依檔案時間排序：
-   - 有「一鍵複製頁面」的複製紀錄（--log）：每張圖對到它下載前最後複製的那個代號；
-     同一個代號有好幾張時，用最新的那張（重畫過的情況）。
+   - 有「一鍵複製頁面」的複製紀錄（--log）：照紀錄裡第一次複製的順序，一張對一個代號。
    - 沒有紀錄：照 ai_art_manifest.json 的順序，依序對到「還沒有圖的代號」。
+   - 圖比代號多（重畫過又都下載）時，多的會列出來，由人看預覽圖確認。
 3. 認出來的新圖會複製一份到「美術素材/已整理/<代號>.png」，下次就固定了。
 
 轉換規則：
@@ -55,7 +55,7 @@ def load_log(path):
     return sorted(((e['t'] / 1000.0, e['id']) for e in ev if 'id' in e and 't' in e))
 
 # ---------------- 辨認 ----------------
-def identify(src, items, log, max_gap_h=3.0):
+def identify(src, items, log):
     ids = {it['id'] for it in items}
     by_id = {it['id']: it for it in items}
     known, new = {}, []
@@ -72,21 +72,18 @@ def identify(src, items, log, max_gap_h=3.0):
             m = re.match(r'^([A-Z]\d+)\.png$', name)
             if m and m.group(1) in ids: known[item_key(by_id[m.group(1)])] = os.path.join(sdir, name)
     new.sort(key=os.path.getmtime)
-    assigned = {}   # id -> path（同代號留最新）
+    assigned = {}   # id -> path
     report = []
+    # 有紀錄：用紀錄裡「第一次複製」的順序；沒有紀錄：清單裡還沒有圖的代號。
+    # 依下載時間的先後一張對一張（ChatGPT 生圖要一段時間，常常是複製下一張之後才下載上一張，所以不用時間點硬配）。
     if log:
-        for p in new:
-            t = os.path.getmtime(p)
-            prior = [e for e in log if e[0] <= t]
-            if not prior or t - prior[-1][0] > max_gap_h * 3600:
-                report.append((os.path.basename(p), None, '找不到下載前的複製紀錄')); continue
-            iid = prior[-1][1]
-            if iid in assigned: report.append((os.path.basename(assigned[iid]), iid, '被較新的圖取代'))
-            assigned[iid] = p
+        seq = []
+        for _, iid in log:
+            if iid in by_id and iid not in seq: seq.append(iid)
     else:
-        todo = [it['id'] for it in items if item_key(it) not in known]
-        for p, iid in zip(new, todo): assigned[iid] = p
-        for p in new[len(todo):]: report.append((os.path.basename(p), None, '多出來的圖（沒有對應代號）'))
+        seq = [it['id'] for it in items if item_key(it) not in known]
+    for p, iid in zip(new, seq): assigned[iid] = p
+    for p in new[len(seq):]: report.append((os.path.basename(p), None, '多出來的圖（可能是重畫的），請人工確認'))
     for iid, p in assigned.items():
         report.append((os.path.basename(p), iid, by_id[iid]['label'] if iid in by_id else '?'))
     return known, assigned, report
