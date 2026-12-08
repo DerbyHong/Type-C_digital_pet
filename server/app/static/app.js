@@ -43,7 +43,7 @@ function sortableTable(el, columns, rows, onRow) {
       draw();
     }));
     if (onRow) el.querySelectorAll("tbody tr[data-i]").forEach((tr) => tr.addEventListener("click", (e) => {
-      if (e.target.closest("button")) return;
+      if (e.target.closest("button, input, label, a")) return;
       onRow(rows[+tr.dataset.i]);
     }));
   };
@@ -121,6 +121,18 @@ async function renderClasses(selected) {
   ], rows, (r) => (location.hash = `#/student/${r.id}`));
 }
 
+// ---------- 等級表（跟伺服器 game.py 一樣：升到第 N 級要累積 50×N×(N−1) 點，最高 15 級，每 5 級進化） ----------
+const MAX_LEVEL = 15;
+const xpForLevel = (n) => 50 * n * (n - 1);
+const stageOf = (n) => (n >= 11 ? "成熟期" : n >= 6 ? "成長期" : "幼年期");
+const LEVELS = Array.from({ length: MAX_LEVEL }, (_, i) => ({ level: i + 1, xp: xpForLevel(i + 1), stage: stageOf(i + 1) }));
+function describeXp(xp, hatchXp = 20) {
+  if (xp < hatchXp) return `設成 ${xp} 點：還是蛋（${hatchXp} 點孵化）`;
+  let lv = 1;
+  while (lv < MAX_LEVEL && xp >= xpForLevel(lv + 1)) lv++;
+  return `設成 ${xp} 點：Lv.${lv}（${stageOf(lv)}）` + (lv >= MAX_LEVEL ? "，已經滿級" : `，再 ${xpForLevel(lv + 1) - xp} 點升到 Lv.${lv + 1}`);
+}
+
 // ---------- 學生個人頁 ----------
 async function renderStudent(id) {
   const d = await api(`/api/staff/students/${id}`);
@@ -145,11 +157,16 @@ async function renderStudent(id) {
       ${p ? `<div class="row">
         <div><label>直接設定等級</label><select id="t-level">${Array.from({ length: 16 }, (_, i) => `<option value="${i}" ${p.hatched && p.level === i ? "selected" : ""}>${i === 0 ? "變回蛋" : `Lv.${i}`}</option>`).join("")}</select></div>
         <button id="t-setlv">設定等級</button>
-        <div><label>直接設定經驗值</label><input id="t-xp" type="number" min="0" value="${p.xp}"></div>
+        <div><label>直接設定經驗值</label><input id="t-xp" type="number" min="0" value="${p.xp}"><div class="muted small" id="t-xp-preview"></div></div>
         <button id="t-setxp">設定經驗值</button>
         <div><label>給飼料（顆，可填負數）</label><input id="t-food" type="number" value="100"></div>
         <button id="t-addfood">給飼料</button>
       </div>` : `<p>這位學生目前沒有寵物，學生端打開程式會重新選寵物。</p>`}
+      ${p ? `<div class="xpinfo"><b>目前：</b>${p.hatched ? `Lv.${p.level}（${esc(p.stage_name)}）` : `蛋（還沒孵化，${p.hatch_xp} 點孵化）`}・經驗值 ${p.xp}・還沒餵的飼料 ${p.food || 0} 顆<br>
+        ${!p.hatched ? `再 ${Math.max(0, p.hatch_xp - p.xp)} 點孵化` : p.level_xp_next == null ? "已經是最高等級" : `這一級從 ${p.level_xp_start} 點開始，升到 Lv.${p.level + 1} 要 ${p.level_xp_next} 點，還差 <b>${p.level_xp_next - p.xp}</b> 點`}</div>
+        <details class="xptable"><summary>各等級需要的經驗值</summary><table><thead><tr><th>等級</th><th>累積經驗值</th><th>階段</th><th>約打幾個字（文字模式）</th></tr></thead><tbody>
+        ${LEVELS.map((l) => `<tr class="${p.hatched && p.level === l.level ? "cur" : ""}"><td>Lv.${l.level}</td><td>${l.xp}</td><td>${l.stage}</td><td>${Math.ceil(l.xp / 2)}</td></tr>`).join("")}
+        </tbody></table><p class="muted small">蛋：${p.hatch_xp} 點孵化。注音模式、字母模式每個字 1 點，大約要多打一倍。</p></details>` : ""}
       <div class="row" style="margin-top:12px">
         <button class="gray" id="t-addquest">新增一個限時任務（不用等一天）</button>
         <button class="gray" id="t-clearquest">清除所有限時任務紀錄</button>
@@ -170,6 +187,11 @@ async function renderStudent(id) {
     if (!confirm(`要把 ${d.username} 的密碼重設成學號嗎？學生登入後要重新設定密碼。`)) return;
     toast((await api(`/api/staff/students/${id}/reset-password`, { method: "POST" })).message); renderStudent(id);
   };
+  const xpIn = document.getElementById("t-xp");
+  if (xpIn && p) {
+    const preview = () => { document.getElementById("t-xp-preview").textContent = describeXp(+xpIn.value || 0, p.hatch_xp); };
+    xpIn.oninput = preview; preview();
+  }
   const petTest = async (json) => { await api(`/api/admin/users/${id}/pet-test`, { json }); toast("已更新寵物"); renderStudent(id); };
   const on = (elId, fn) => { const el = document.getElementById(elId); if (el) el.onclick = fn; };
   on("t-setlv", () => petTest({ level: +document.getElementById("t-level").value }));
@@ -268,8 +290,22 @@ async function renderTexts() {
     <div class="card"><h2 style="margin-top:0">批次匯入文章</h2><p class="muted">Excel 或 CSV，欄位：<b>標題、作者、來源、授權說明、語言（中文／英文）、年級（例如 3-4）、內容</b>。</p>
       <p class="muted">不知道怎麼填？先下載範本，照著範例填好再上傳。</p>
       <div class="row"><a href="/api/admin/texts/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div></div>
+    <div class="row bulkbar"><div id="picked" class="muted">勾選文章後可以一次上架或下架</div>
+      <button class="gray" id="pick-drafts">勾選所有未上架</button>
+      <button class="green" id="bulk-pub" disabled>一鍵上架所選</button>
+      <button class="gray" id="bulk-draft" disabled>一鍵下架所選</button></div>
     <div id="tbl" style="overflow:auto"></div>`;
-  sortableTable(document.getElementById("tbl"), [
+  const picked = new Set();
+  const tbl = document.getElementById("tbl");
+  const syncPicked = () => {
+    document.getElementById("picked").textContent = picked.size ? `已勾選 ${picked.size} 篇` : "勾選文章後可以一次上架或下架";
+    document.getElementById("bulk-pub").disabled = document.getElementById("bulk-draft").disabled = !picked.size;
+    tbl.querySelectorAll("[data-pick]").forEach((c) => (c.checked = picked.has(+c.dataset.pick)));
+    const all = document.getElementById("pick-all");
+    if (all) all.checked = picked.size > 0 && picked.size === texts.length;
+  };
+  sortableTable(tbl, [
+    { label: `<input type="checkbox" id="pick-all" title="全選">`, render: (t) => `<input type="checkbox" data-pick="${t.id}" ${picked.has(t.id) ? "checked" : ""}>` },
     { key: "sort_order", label: "順序" }, { key: "title", label: "標題" }, { key: "author", label: "作者" },
     { key: "language", label: "語言", render: (t) => (t.language === "en" ? "英文" : "中文") },
     { key: "grade_min", label: "年級", render: (t) => `${t.grade_min}–${t.grade_max}` },
@@ -277,10 +313,25 @@ async function renderTexts() {
     { key: "status", label: "狀態", render: (t) => (t.status === "published" ? `<span class="tag ok">已上架</span>` : `<span class="tag draft">未上架</span>`) },
     { label: "", render: (t) => t.status === "published" ? `<button class="small gray" data-st="${t.id}" data-to="draft">下架</button>` : `<button class="small green" data-st="${t.id}" data-to="published">上架</button>` },
   ], texts, (t) => (location.hash = `#/text/${t.id}`));
-  document.querySelectorAll("[data-st]").forEach((b) => (b.onclick = async () => {
+  // 用事件委派：表格排序重畫後按鈕和勾選框還是有作用
+  tbl.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-st]");
+    if (!b) return;
     await api(`/api/admin/texts/${b.dataset.st}/status`, { json: { status: b.dataset.to } });
     toast(b.dataset.to === "published" ? "已上架" : "已下架"); renderTexts();
-  }));
+  });
+  tbl.addEventListener("change", (e) => {
+    if (e.target.id === "pick-all") { picked.clear(); if (e.target.checked) texts.forEach((t) => picked.add(t.id)); }
+    else if (e.target.dataset.pick) { const id = +e.target.dataset.pick; if (e.target.checked) picked.add(id); else picked.delete(id); }
+    syncPicked();
+  });
+  document.getElementById("pick-drafts").onclick = () => { picked.clear(); texts.filter((t) => t.status !== "published").forEach((t) => picked.add(t.id)); syncPicked(); };
+  const bulk = async (status) => {
+    const r = await api("/api/admin/texts/status-bulk", { json: { ids: [...picked], status } });
+    toast(`已${status === "published" ? "上架" : "下架"} ${r.changed} 篇`); renderTexts();
+  };
+  document.getElementById("bulk-pub").onclick = () => bulk("published");
+  document.getElementById("bulk-draft").onclick = () => bulk("draft");
   document.getElementById("new").onclick = () => (location.hash = "#/text/new");
   document.getElementById("timport").onclick = async () => {
     const f = document.getElementById("tfile").files[0];

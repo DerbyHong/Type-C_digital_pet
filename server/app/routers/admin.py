@@ -314,6 +314,23 @@ def set_status(text_id: int, body: StatusIn, _: User = Depends(admin_user), db: 
     return text_row(t)
 
 
+class BulkStatusIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=1000)
+    status: str
+
+
+@router.post("/texts/status-bulk")
+def set_status_bulk(body: BulkStatusIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """勾選多篇文章，一次上架或下架。"""
+    if body.status not in ("draft", "published"):
+        raise HTTPException(400, "狀態不正確")
+    texts = list(db.scalars(select(Text_).where(Text_.id.in_(body.ids))))
+    for t in texts:
+        t.status = body.status
+    db.commit()
+    return {"changed": len(texts)}
+
+
 @router.delete("/texts/{text_id}")
 def delete_text(text_id: int, _: User = Depends(admin_user), db: Session = Depends(get_db)):
     t = db.get(Text_, text_id)

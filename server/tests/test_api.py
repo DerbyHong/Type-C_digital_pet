@@ -264,3 +264,12 @@ def test_quests(client, admin):
     assert not client.post(f"/api/quests/{kb['id']}/answer", json={"choice": 1}, headers=s).json()["correct"]
     r = client.post(f"/api/quests/{kb['id']}/answer", json={"choice": 0}, headers=s).json()
     assert r["correct"] and r["quests"] == []
+
+
+def test_bulk_publish(client, admin):
+    r = client.post("/api/admin/texts/import", files={"file": ("t.csv", "標題,作者,語言,年級,內容\n甲,某,中文,3-4,一二三。\n乙,某,中文,3-4,四五六。\n".encode(), "text/csv")}, headers=admin).json()
+    assert r["created"] == 2
+    drafts = [t["id"] for t in client.get("/api/admin/texts", headers=admin).json() if t["status"] == "draft"]
+    assert client.post("/api/admin/texts/status-bulk", json={"ids": drafts, "status": "published"}, headers=admin).json()["changed"] == len(drafts)
+    assert all(t["status"] == "published" for t in client.get("/api/admin/texts", headers=admin).json())
+    assert client.post("/api/admin/texts/status-bulk", json={"ids": drafts, "status": "nope"}, headers=admin).status_code == 400

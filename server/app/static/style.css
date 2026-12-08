@@ -49,3 +49,11 @@ tr:hover td { background: #fffaf0; }
 .stats { display: flex; gap: 16px; flex-wrap: wrap; }
 .stats > div { background: #faf3e6; border-radius: 8px; padding: 10px 16px; }
 .stats b { display: block; font-size: 22px; }
+
+.bulkbar { align-items: center; margin-bottom: 8px; }
+.bulkbar button:disabled { opacity: .45; cursor: default; }
+.xpinfo { margin-top: 12px; background: #fff8ea; border-radius: 10px; padding: 8px 12px; line-height: 1.7; }
+.xptable { margin-top: 8px; }
+.xptable table { max-width: 520px; }
+.xptable tr.cur td { background: #ffe9b8; font-weight: bold; }
+.small { font-size: 13px; }
