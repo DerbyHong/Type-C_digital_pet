@@ -39,6 +39,8 @@ LEGACY = {
 }
 
 def item_key(it):
+    if it['kind'] == 'item': return f"item/{it['stage']}"
+    if it['kind'] == 'bg': return f"bg/{it['stage']}"
     if it['kind'] == 'egg_still': return f"egg/{it['stage']}/design"
     if it['kind'] == 'design': return f"{it['species']}/{it['stage']}/design"
     return f"{it['species']}/{it['stage']}/{it['action']}"
@@ -260,10 +262,35 @@ def build(src_by_key):
         out[f'egg/{k}/idle.png'] = wobble(b)
         out[f'egg/{k}/happy.png'] = hop_frames(b)
         out[f'egg/{k}/sleep.png'] = [b] * 4
-    return {k: sheet(v) for k, v in out.items()}
+    res = {k: sheet(v) for k, v in out.items()}
+    for key, p in src_by_key.items():   # 道具 32×32、背景 480×300，放在 pets 旁邊的 items/、backgrounds/
+        if key.startswith('item/'):
+            res['../items/' + key[5:] + '.png'] = item_sprite(load(p), bottom=key == 'item/hat')
+        elif key.startswith('bg/'):
+            res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
+    return res
+
+IT = int(os.environ.get('ITEM', 32))
+def item_sprite(rgba, bottom=False):
+    """道具：縮成 32×32 真像素，最長邊 30 像素；帽子貼齊最下列，其他置中。"""
+    r = keep(rgba, 'big'); x0, y0, x1, y1 = bbox(r)
+    sc = (IT - 2) / max(x1 - x0, y1 - y0)
+    sm = Image.fromarray(downsample(r[y0:y1, x0:x1], sc))
+    c = Image.new('RGBA', (IT, IT))
+    x = (IT - sm.width) // 2; y = IT - sm.height if bottom else (IT - sm.height) // 2
+    c.alpha_composite(sm, (x, y)); return c
+
+BG_W, BG_H = 480, 300
+def background(im):
+    """背景：裁成 16:10 置中，縮成 480×300，限制 32 色維持像素風。"""
+    im = im.convert('RGB'); w, h = im.size
+    if w / h > BG_W / BG_H: nw = round(h * BG_W / BG_H); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    else: nh = round(w * BG_H / BG_W); im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    im = im.resize((BG_W, BG_H), Image.BOX)
+    return im.quantize(colors=32, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
 
 def preview(sheets, path):
-    keys = sorted(sheets); cols = 6; cw, ch = F * 2 + 8, F * 2 + 22
+    keys = sorted(k for k in sheets if not k.startswith('..')); cols = 6; cw, ch = F * 2 + 8, F * 2 + 22
     rows = (len(keys) + cols - 1) // cols
     img = Image.new('RGBA', (cols * cw, max(1, rows) * ch), (236, 236, 236, 255)); d = ImageDraw.Draw(img)
     for i, k in enumerate(keys):
@@ -288,7 +315,7 @@ def main():
         known[item_key(by_id[iid])] = dst
     sheets = build(known)
     for rel, im in sheets.items():
-        p = os.path.join(a.out, rel); os.makedirs(os.path.dirname(p), exist_ok=True); im.save(p)
+        p = os.path.normpath(os.path.join(a.out, rel)); os.makedirs(os.path.dirname(p), exist_ok=True); im.save(p)
     if a.preview: preview(sheets, a.preview)
     missing = [f"{it['id']} {it['label']}" for it in items if item_key(it) not in known]
     print(f'輸出 {len(sheets)} 張動作表。還沒有圖的代號（{len(missing)}）：' + '、'.join(missing))
