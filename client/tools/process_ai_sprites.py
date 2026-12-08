@@ -154,6 +154,10 @@ def downsample(rgba, scale):
             out[y, x, :3] = pal[v]; out[y, x, 3] = 255
     return out
 
+def sheet_rows(rgba):
+    h, w = rgba.shape[:2]
+    return [0, 0, 1, 1] if w < 1.4 * h else [0, 0, 0, 0]
+
 def quads(rgba):
     """取出 4 格動畫。正方形圖 = 2×2；橫長條 = 一排 N 格（自動判斷 4/6/8 格，多於 4 格就平均挑 4 格）。"""
     h, w = rgba.shape[:2]
@@ -179,25 +183,37 @@ def quads(rgba):
     pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
     return [cells[i] for i in pick]
 
-def place(frames_src, scale, mode='big', thr=0.03, _fit=False):
-    """同一張表裡的格子用共同位移放進 F×F，保留原圖的動作位移；整體置中、貼底。"""
-    small = []
+def place(frames_src, scale, mode='big', thr=0.03, _fit=False, rows=None):
+    """把格子放進 F×F，每格各自對齊（ChatGPT 的 4 格位置常常沒對準，直接照切會上下左右跳）：
+    - 左右：每格主體的中心對到畫布中央。
+    - 上下：同一列的格子以「腳最低的那格」為地面，其他格保留離地高度（開心的跳躍）；地面貼底。"""
+    rows = rows or [0] * len(frames_src)
+    info = []
     for fr in frames_src:
-        fr = keep(fr, mode, thr)
-        if not (fr[..., 3] > 100).any():
-            small.append((np.zeros((1, 1, 4), np.uint8), 0, 0)); continue
-        x0, y0, x1, y1 = bbox(fr)
-        small.append((downsample(fr[y0:y1, x0:x1], scale), x0 * scale, y0 * scale))
-    mx0 = min(ox for s, ox, oy in small); mx1 = max(ox + s.shape[1] for s, ox, oy in small)
-    my0 = min(oy for s, ox, oy in small); my1 = max(oy + s.shape[0] for s, ox, oy in small)
-    over = max((mx1 - mx0) / (F - 2), (my1 - my0) / (F - 2))
-    if over > 1 and not _fit:   # 整組超出畫布（例如跳很高、身體很長）：整組縮小到放得下
-        return place(frames_src, scale / over * 0.98, mode, thr, _fit=True)
-    dx = (F - (mx1 - mx0)) / 2 - mx0; dy = (F - 2) - my1
+        k = keep(fr, mode, thr)
+        if not (k[..., 3] > 100).any():
+            info.append(None); continue
+        x0, y0, x1, y1 = bbox(k); mx0, my0, mx1, my1 = bbox(keep(fr, 'main'))
+        info.append((downsample(k[y0:y1, x0:x1], scale), x0, y0, mx0, mx1, my1))
+    base = {}
+    for r, it in zip(rows, info):
+        if it: base[r] = max(base.get(r, 0), it[5])
+    placed = []
+    for r, it in zip(rows, info):
+        if not it: placed.append(None); continue
+        sm, x0, y0, mx0, mx1, my1 = it
+        cx = ((mx0 + mx1) / 2 - x0) * scale; foot = (my1 - y0) * scale; lift = (base[r] - my1) * scale
+        placed.append((sm, F / 2 - cx, (F - 2) - lift - foot))
+    ok = [q for q in placed if q]
+    lx = min(px for sm, px, py in ok); rx = max(px + sm.shape[1] for sm, px, py in ok)
+    ty = min(py for sm, px, py in ok)
+    over = max((rx - lx) / (F - 2), (F - ty) / (F - 1))
+    if over > 1 and not _fit:   # 超出畫布（跳很高、身體很長）：整組縮小到放得下
+        return place(frames_src, scale / over * 0.98, mode, thr, True, rows)
     res = []
-    for s, ox, oy in small:
+    for q in placed:
         c = Image.new('RGBA', (F, F))
-        c.alpha_composite(Image.fromarray(s), (int(round(ox + dx)), int(round(oy + dy))))
+        if q: c.alpha_composite(Image.fromarray(q[0]), (int(round(q[1])), int(round(q[2]))))
         res.append(c)
     return res
 
@@ -227,20 +243,20 @@ def build(src_by_key):
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
             idle_scale = None
             if g('idle'):
-                q = quads(load(g('idle'))); idle_scale = scale_for(q[0], H)
-                out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004)
+                src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
+                out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
             for a in ('walk', 'happy'):
                 if g(a):
-                    q = quads(load(g(a))); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004)
+                    src = load(g(a)); q = quads(src); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
             if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
-                q = quads(load(g('sleep')))
+                src = load(g('sleep')); q = quads(src)
                 if g('idle'):
                     iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
                     target_w = (bx[2] - bx[0]) * idle_scale * 1.15
                     sx = bbox(keep(q[0], 'main')); sc = target_w / (sx[2] - sx[0])
                 else:
                     sc = scale_for(q[0], H * 0.65)
-                out[f'{sp}/{st}/sleep.png'] = place(q, sc, thr=0.004)
+                out[f'{sp}/{st}/sleep.png'] = place(q, sc, thr=0.004, rows=sheet_rows(src))
             if g('design') and (not g('idle') or not g('happy')):
                 d = load(g('design')); base = still(d, scale_for(d, H))
                 if not g('idle'): out[f'{sp}/{st}/idle.png'] = bob_frames(base)
