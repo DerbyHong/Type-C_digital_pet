@@ -25,6 +25,9 @@ def migrate():
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(pets)"))}
         if "food" not in cols:
             conn.execute(text("ALTER TABLE pets ADD COLUMN food INTEGER NOT NULL DEFAULT 0"))
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(pet_album)"))}
+        if cols and "hatched" not in cols:
+            conn.execute(text("ALTER TABLE pet_album ADD COLUMN hatched BOOLEAN NOT NULL DEFAULT 1"))
 
 
 @asynccontextmanager

@@ -168,12 +168,32 @@ def adopt_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depen
         raise HTTPException(400, f"寵物升到 Lv.{ADOPT_LEVEL} 才可以領養第二隻寵物喔")
     if body.species not in SPECIES:
         raise HTTPException(400, "請選小雞、小貓或小狗")
-    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp))
+    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp, hatched=pet.hatched))
     pet.species = body.species
     pet.name = body.name.strip() or SPECIES[body.species]
     pet.xp = 0
     pet.hatched = False
     pet.created_at = now()
+    db.commit()
+    return {"pet": pet_info(pet), "album": album_info(user)}
+
+
+class SwapIn(BaseModel):
+    album_id: int
+
+
+@router.post("/pet/swap")
+def swap_pet(body: SwapIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """把相簿裡的寵物叫出來，跟桌面上的寵物交換。桌面上一次只有一隻；飼料是學生自己的，留在桌面上給叫出來的寵物吃。"""
+    pet = user.pet
+    a = next((x for x in user.album if x.id == body.album_id), None)
+    if not pet or not a:
+        raise HTTPException(404, "找不到這隻寵物")
+    pet.species, a.species = a.species, pet.species
+    pet.name, a.name = a.name, pet.name
+    pet.xp, a.xp = a.xp, pet.xp
+    pet.hatched, a.hatched = a.hatched, pet.hatched
+    a.graduated_at = now()
     db.commit()
     return {"pet": pet_info(pet), "album": album_info(user)}
 

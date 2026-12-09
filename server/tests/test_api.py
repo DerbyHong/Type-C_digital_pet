@@ -186,6 +186,18 @@ def test_rename_and_adopt_unlocks(client, admin):
     assert r["pet"]["stage"] == "egg" and r["pet"]["name"] == "咪咪" and r["pet"]["food"] == 5
     assert [(a["name"], a["xp"]) for a in r["album"]] == [("阿黃", 10500)]
     assert client.get("/api/auth/me", headers=s).json()["album"][0]["species"] == "chick"
+    # 叫出相簿裡的阿黃：跟桌面上的蛋（咪咪）交換，飼料留在桌面
+    aid = r["album"][0]["id"]
+    r = client.post("/api/pet/swap", json={"album_id": aid}, headers=s).json()
+    assert (r["pet"]["name"], r["pet"]["level"], r["pet"]["food"]) == ("阿黃", 15, 5)
+    assert [(a["name"], a["hatched"], a["stage"]) for a in r["album"]] == [("咪咪", False, "egg")]
+    # 滿級還是可以餵飼料，經驗值繼續累積
+    f = client.post("/api/pet/feed", json={}, headers=s).json()
+    assert (f["pet"]["xp"], f["pet"]["level"], f["pet"]["level_xp_next"]) == (10505, 15, None)
+    # 再換回來
+    r = client.post("/api/pet/swap", json={"album_id": aid}, headers=s).json()
+    assert r["pet"]["name"] == "咪咪" and r["pet"]["stage"] == "egg" and r["album"][0]["xp"] == 10505
+    assert client.post("/api/pet/swap", json={"album_id": 99999}, headers=s).status_code == 404
 
 
 def test_admin_pet_test_tools(client, admin):

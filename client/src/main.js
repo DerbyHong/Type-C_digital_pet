@@ -334,6 +334,12 @@ const handlers = {
     broadcast();
     return res;
   },
+  "swap-pet": async (albumId) => {
+    const res = await call("POST", "/api/pet/swap", { album_id: albumId });
+    session.user.pet = res.pet; session.user.album = res.album;
+    broadcast();
+    return res;
+  },
   "pet-act": ({ a, arg }) => { if (petWin) petWin.webContents.send("pet:act", { a, arg }); },
   "pet-say": ({ text, mood }) => say(text, mood),
   "pet-live": (xp) => { if (petWin) petWin.webContents.send("pet:live", xp); },

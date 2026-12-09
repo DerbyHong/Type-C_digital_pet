@@ -147,3 +147,9 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #hide-pet { margin-top: 10px; }
 .text-list button.done { background: #f1f8ec; }
 .done-tag { font-size: 12px; font-weight: normal; color: #3d8b37; margin-left: 4px; white-space: nowrap; }
+
+/* 寵物相簿：每隻一列，右邊「叫出來」 */
+.album-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.album-row span { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.album-row small { color: #8b7f72; font-size: 13px; }
+.album-row button { padding: 4px 10px; font-size: 14px; }

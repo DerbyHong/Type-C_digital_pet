@@ -233,8 +233,18 @@ function renderUnlocks(p) {
   $("#adopt-btn").hidden = !T.unlocked(p, "adopt");
   const album = state.user.album || [];
   $("#album").hidden = !album.length;
-  $("#album").innerHTML = `<b>📖 寵物相簿</b><br>${album.map((a, i) => `<canvas width="48" height="48" data-i="${i}"></canvas> ${esc(a.name)}（${esc(a.species_name)}）`).join("<br>")}`;
-  $$("#album canvas").forEach((c) => drawPet(c, album[+c.dataset.i].species, "adult", "idle"));
+  // 相簿裡的寵物可以「叫出來」跟桌面上的交換（桌面上一次一隻，飼料只會餵給桌面上那隻）
+  $("#album").innerHTML = `<b>📖 寵物相簿</b><small class="muted">　按「叫出來」可以跟桌面上的寵物交換</small>${album.map((a, i) => `<div class="album-row"><canvas width="48" height="48" data-i="${i}"></canvas><span>${esc(a.name)}<small>${esc(a.species_name)}・${a.hatched ? `Lv.${a.level}` : "蛋"}</small></span><button class="small" data-swap="${a.id}">叫出來</button></div>`).join("")}`;
+  $$("#album canvas").forEach((c) => { const a = album[+c.dataset.i]; drawPet(c, a.species, a.stage || "adult", "idle"); });
+  $$("#album [data-swap]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const res = await api.invoke("swap-pet", +b.dataset.swap);
+      state.user.pet = res.pet; state.user.album = res.album;
+      api.invoke("pet-say", { text: `我是${res.pet.name}，我回來了！`, mood: "happy" });
+      renderHome();
+    } catch (err) { b.disabled = false; alert(err.message); }
+  }));
 }
 
 // ---------- 首頁 ----------

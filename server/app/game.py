@@ -51,8 +51,14 @@ def stage_for(level: int, hatched: bool) -> str:
 
 
 def album_info(user) -> list[dict]:
-    return [{"species": a.species, "species_name": SPECIES.get(a.species, a.species), "name": a.name,
-             "xp": a.xp, "graduated_at": a.graduated_at.isoformat()} for a in user.album]
+    out = []
+    for a in user.album:
+        level = level_from_xp(a.xp)
+        stage = stage_for(level, a.hatched)
+        out.append({"id": a.id, "species": a.species, "species_name": SPECIES.get(a.species, a.species), "name": a.name,
+                    "xp": a.xp, "level": level, "hatched": a.hatched, "stage": stage, "stage_name": STAGE_NAMES[stage],
+                    "graduated_at": a.graduated_at.isoformat()})
+    return out
 
 
 def pet_info(pet) -> dict | None:
