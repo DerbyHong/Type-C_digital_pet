@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -50,9 +50,21 @@ def health():
             "client_download_url": config.CLIENT_DOWNLOAD_URL.replace("{version}", VERSION)}
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+class NoCacheStatic(StaticFiles):
+    """後台的 JS、CSS：瀏覽器每次都要先問伺服器有沒有新版，更新伺服器後不會一直用舊的。"""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
 
-@app.get("/")
+app.mount("/static", NoCacheStatic(directory=STATIC), name="static")
+
+
+@app.get("/", response_class=HTMLResponse)
 def index():
-    return FileResponse(STATIC / "index.html")
+    # 檔名後面加上版本號（?v=0.6.2），換新版時瀏覽器一定會重新下載
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    html = html.replace("/static/app.js", f"/static/app.js?v={VERSION}").replace("/static/style.css", f"/static/style.css?v={VERSION}")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

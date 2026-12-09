@@ -287,3 +287,10 @@ def test_completed_modes(client, admin):
     client.post("/api/practice", json=dict(body, client_id="cm000002", correct_units=18, wrong_units=2,
                                            minutes=[{"correct": 18}], completed=True), headers=s)
     assert client.get("/api/texts?language=zh", headers=s).json()[0]["completed_modes"] == ["text"]
+
+
+def test_panel_cache_busting(client):
+    from app.version import VERSION
+    r = client.get("/")
+    assert f"/static/app.js?v={VERSION}" in r.text and r.headers["cache-control"] == "no-cache"
+    assert client.get(f"/static/app.js?v={VERSION}").headers["cache-control"] == "no-cache"
