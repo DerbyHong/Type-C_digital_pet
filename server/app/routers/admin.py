@@ -343,35 +343,86 @@ def delete_text(text_id: int, _: User = Depends(admin_user), db: Session = Depen
     return {"ok": True}
 
 
-TEXT_COLS = {"標題": "title", "篇名": "title", "作者": "author", "來源": "source", "授權說明": "license_note",
-             "授權": "license_note", "語言": "language", "年級": "grades", "內容": "content"}
+TEXT_COLS = {"編號": "id", "順序": "sort_order", "排列順序": "sort_order", "標題": "title", "篇名": "title",
+             "作者": "author", "來源": "source", "授權說明": "license_note", "授權": "license_note",
+             "語言": "language", "年級": "grades", "內容": "content", "狀態": "status"}
+TEXT_HEADER = ["編號", "順序", "標題", "作者", "來源", "授權說明", "語言", "年級", "內容"]
+TEXT_WIDTHS = [7, 7, 24, 14, 16, 14, 8, 8, 70]
+
+
+def _int(v: str | None) -> int | None:
+    try:
+        return int(float(str(v).strip()))
+    except (TypeError, ValueError):
+        return None
 
 
 @router.post("/texts/import")
 def import_texts(file: UploadFile = File(...), me: User = Depends(admin_user), db: Session = Depends(get_db)):
-    """欄位：標題、作者、來源、授權說明、語言（中文/英文）、年級（例如 3-4）、內容。匯入後是「未上架」。"""
+    """欄位：編號、順序、標題、作者、來源、授權說明、語言（中文/英文）、年級（例如 3-4）、內容。
+    「編號」空白 → 新增一篇（未上架）；有編號 → 更新那一篇（上架狀態不變，內容沒改的話注音也保留）。"""
     items = _rows_as_dicts(read_table(file), TEXT_COLS)
-    created, errors = 0, []
+    created, updated, errors, rezhuyin = 0, 0, [], []
     for i, it in enumerate(items, start=2):
         if not it.get("title") or not it.get("content"):
             errors.append(f"第 {i} 列：缺少標題或內容")
             continue
+        tid = _int(it.get("id"))
+        t = None
+        if (it.get("id") or "").strip():
+            t = db.get(Text_, tid) if tid is not None else None
+            if not t:
+                errors.append(f"第 {i} 列：找不到編號 {it['id']} 的文章（要新增文章，編號請留空白）")
+                continue
         lang = "en" if (it.get("language") or "").strip().lower() in ("英文", "en", "english") else "zh"
         grades = (it.get("grades") or "3-6").replace("~", "-").replace("～", "-").split("-")
-        try:
-            gmin = int(float(grades[0]))
-            gmax = int(float(grades[-1]))
-        except ValueError:
+        gmin, gmax = _int(grades[0]), _int(grades[-1])
+        if gmin is None or gmax is None:
             gmin, gmax = 3, 6
-        t = Text_(created_by=me.id, status="draft", content="")
-        _apply_text(t, TextIn(title=it["title"][:100], author=it.get("author", "")[:60],
-                              source=it.get("source", "")[:200], license_note=it.get("license_note", "")[:200],
-                              language=lang, grade_min=max(1, min(6, gmin)), grade_max=max(1, min(6, gmax)),
-                              content=it["content"]))
-        db.add(t)
-        created += 1
+        order = _int(it.get("sort_order"))
+        if order is None:
+            order = t.sort_order if t else 0
+        body = TextIn(title=it["title"][:100], author=it.get("author", "")[:60],
+                      source=it.get("source", "")[:200], license_note=it.get("license_note", "")[:200],
+                      language=lang, grade_min=max(1, min(6, gmin)), grade_max=max(1, min(6, gmax)),
+                      content=it["content"], sort_order=order)
+        if t:
+            old = t.content
+            _apply_text(t, body)
+            if lang == "zh" and t.content != old:
+                rezhuyin.append(t.title)
+            updated += 1
+        else:
+            t = Text_(created_by=me.id, status="draft", content="")
+            _apply_text(t, body)
+            db.add(t)
+            created += 1
     db.commit()
-    return {"created": created, "errors": errors}
+    return {"created": created, "updated": updated, "errors": errors, "rezhuyin": rezhuyin}
+
+
+def _grades(t: Text_) -> str:
+    return str(t.grade_min) if t.grade_min == t.grade_max else f"{t.grade_min}-{t.grade_max}"
+
+
+@router.get("/texts/export")
+def export_texts(_: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """下載所有題庫（跟匯入同樣的格式），改好再匯入就能一次更新很多篇。"""
+    texts = db.scalars(select(Text_).order_by(Text_.sort_order, Text_.id)).all()
+    rows = [[t.id, t.sort_order, t.title, t.author, t.source, t.license_note,
+             "英文" if t.language == "en" else "中文", _grades(t), t.content,
+             "已上架" if t.status == "published" else "未上架"] for t in texts]
+    return _xlsx(
+        "Type-C題庫.xlsx", TEXT_HEADER + ["狀態"], rows,
+        ["題庫大量修改說明",
+         "1. 這是目前所有的文章，一列一篇。可以直接修改順序、標題、作者、年級、內容等欄位，改好存檔後回到「題庫管理」按「匯入」。",
+         "2. 「編號」是用來對應原本那一篇文章的，請不要修改。編號留空白的列會新增成一篇新文章（未上架）。",
+         "3. 順序：數字小的排在學生清單前面。可以用 10、20、30 這樣跳著編，之後要插入新文章比較方便。",
+         "4. 「狀態」欄只是讓你看的，匯入時不會改變上架狀態；要上架或下架請在「題庫管理」勾選後一鍵上架／下架。",
+         "5. 中文內容有修改的文章，注音會重新自動標注（之前手動改過的破音字要再檢查一次）；內容沒改的，注音會保留。",
+         "6. 要刪除文章，請在「題庫管理」裡刪；從檔案刪掉某一列，匯入時不會刪除那篇文章。"],
+        TEXT_WIDTHS + [8],
+    )
 
 
 # ---------- Excel 範本 ----------
@@ -413,9 +464,9 @@ def _xlsx(filename: str, header: list[str], examples: list[list], notes: list[st
 def text_template(_: User = Depends(admin_user)):
     return _xlsx(
         "Type-C文章匯入範本.xlsx",
-        ["標題", "作者", "來源", "授權說明", "語言", "年級", "內容"],
-        [["靜夜思", "李白", "唐詩", "公版", "中文", "3-6", "床前明月光，疑是地上霜。舉頭望明月，低頭思故鄉。"],
-         ["Twinkle, Twinkle, Little Star", "Jane Taylor", "英文童謠", "公版", "英文", "3-6",
+        TEXT_HEADER,
+        [["", 10, "靜夜思", "李白", "唐詩", "公版", "中文", "3-6", "床前明月光，疑是地上霜。舉頭望明月，低頭思故鄉。"],
+         ["", 20, "Twinkle, Twinkle, Little Star", "Jane Taylor", "英文童謠", "公版", "英文", "3-6",
           "Twinkle, twinkle, little star, how I wonder what you are!"]],
         ["文章匯入說明",
          "1. 在「填這裡」工作表，一列填一篇文章。第一列的欄位名稱不要改。範例的兩列可以刪掉，或直接改成你的文章。",
@@ -424,8 +475,10 @@ def text_template(_: User = Depends(admin_user)):
          "4. 內容：中文請用全形標點（，。？！：），英文請用半形標點。",
          "5. 來源、授權說明可以空白，但建議寫清楚，方便日後確認版權。",
          "6. 匯入後文章是「未上架」。中文文章會自動標注音，請到「題庫管理」打開文章，檢查破音字後再按「上架」。",
-         "7. 存檔時選 Excel 活頁簿（.xlsx）就可以直接上傳。"],
-        [24, 14, 16, 14, 8, 8, 70],
+         "7. 存檔時選 Excel 活頁簿（.xlsx）就可以直接上傳。",
+         "8. 編號：新文章請留空白。（從「下載所有題庫」下載的檔案會有編號，用來更新原本的文章。）",
+         "9. 順序：數字小的排在學生清單前面，可以空白（空白就是 0，會排在最前面）。建議用 10、20、30 跳著編，之後插入比較方便。"],
+        TEXT_WIDTHS,
     )
 
 

@@ -35,6 +35,8 @@ api.on("state", (s) => {
   if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
   // 寵物被管理者刪除了：回到選寵物畫面
   if (s.user && !s.user.pet && !current && !adopting) { route(); return; }
+  // 不在練習中：文章清單下次重新向伺服器拿（老師在後台改了注音、上架新文章，打開練習視窗就看得到）
+  if (!current) textsCache = {};
   if ($("#s-home").classList.contains("active")) renderHome();
 });
 function leavePractice() {
@@ -295,6 +297,8 @@ async function renderTexts() {
   }
   if (lang !== choice.lang) return;
   const texts = textsCache[lang];
+  // 已經選好的文章換成剛拿到的最新版本（後台可能改過注音）；被下架了就取消選擇
+  if (choice.text) choice.text = texts.find((t) => t.id === choice.text.id) || null;
   // 已經完整打完過的文章標「已完成」（看目前選的模式；還沒選模式就看任何模式）
   const doneIn = (t) => (t.completed_modes || []).some((m) => !choice.mode || m === choice.mode);
   list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
