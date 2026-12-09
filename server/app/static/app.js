@@ -126,11 +126,12 @@ const MAX_LEVEL = 15;
 const xpForLevel = (n) => 50 * n * (n - 1);
 const stageOf = (n) => (n >= 11 ? "成熟期" : n >= 6 ? "成長期" : "幼年期");
 const LEVELS = Array.from({ length: MAX_LEVEL }, (_, i) => ({ level: i + 1, xp: xpForLevel(i + 1), stage: stageOf(i + 1) }));
+// 精簡顯示：Lv.12 6910/7800（成熟期）；蛋：蛋 12/20；滿級：Lv.15 10500（滿級）
 function describeXp(xp, hatchXp = 20) {
-  if (xp < hatchXp) return `設成 ${xp} 點：還是蛋（${hatchXp} 點孵化）`;
+  if (xp < hatchXp) return `蛋 ${xp}/${hatchXp}（孵化）`;
   let lv = 1;
   while (lv < MAX_LEVEL && xp >= xpForLevel(lv + 1)) lv++;
-  return `設成 ${xp} 點：Lv.${lv}（${stageOf(lv)}）` + (lv >= MAX_LEVEL ? "，已經滿級" : `，再 ${xpForLevel(lv + 1) - xp} 點升到 Lv.${lv + 1}`);
+  return lv >= MAX_LEVEL ? `Lv.${lv} ${xp}（滿級）` : `Lv.${lv} ${xp}/${xpForLevel(lv + 1)}（${stageOf(lv)}）`;
 }
 
 // ---------- 學生個人頁 ----------
@@ -162,8 +163,7 @@ async function renderStudent(id) {
         <div><label>給飼料（顆，可填負數）</label><input id="t-food" type="number" value="100"></div>
         <button id="t-addfood">給飼料</button>
       </div>` : `<p>這位學生目前沒有寵物，學生端打開程式會重新選寵物。</p>`}
-      ${p ? `<div class="xpinfo"><b>目前：</b>${p.hatched ? `Lv.${p.level}（${esc(p.stage_name)}）` : `蛋（還沒孵化，${p.hatch_xp} 點孵化）`}・經驗值 ${p.xp}・還沒餵的飼料 ${p.food || 0} 顆<br>
-        ${!p.hatched ? `再 ${Math.max(0, p.hatch_xp - p.xp)} 點孵化` : p.level_xp_next == null ? "已經是最高等級" : `這一級從 ${p.level_xp_start} 點開始，升到 Lv.${p.level + 1} 要 ${p.level_xp_next} 點，還差 <b>${p.level_xp_next - p.xp}</b> 點`}</div>
+      ${p ? `<div class="xpinfo"><b>目前：</b>${p.hatched ? describeXp(p.xp, 0) : describeXp(p.xp, p.hatch_xp)}・飼料 ${p.food || 0} 顆</div>
         <details class="xptable"><summary>各等級需要的經驗值</summary><table><thead><tr><th>等級</th><th>累積經驗值</th><th>階段</th><th>約打幾個字（文字模式）</th></tr></thead><tbody>
         ${LEVELS.map((l) => `<tr class="${p.hatched && p.level === l.level ? "cur" : ""}"><td>Lv.${l.level}</td><td>${l.xp}</td><td>${l.stage}</td><td>${Math.ceil(l.xp / 2)}</td></tr>`).join("")}
         </tbody></table><p class="muted small">蛋：${p.hatch_xp} 點孵化。注音模式、字母模式每個字 1 點，大約要多打一倍。</p></details>` : ""}
@@ -189,7 +189,7 @@ async function renderStudent(id) {
   };
   const xpIn = document.getElementById("t-xp");
   if (xpIn && p) {
-    const preview = () => { document.getElementById("t-xp-preview").textContent = describeXp(+xpIn.value || 0, p.hatch_xp); };
+    const preview = () => { document.getElementById("t-xp-preview").textContent = "→ " + describeXp(+xpIn.value || 0, p.hatch_xp); };
     xpIn.oninput = preview; preview();
   }
   const petTest = async (json) => { await api(`/api/admin/users/${id}/pet-test`, { json }); toast("已更新寵物"); renderStudent(id); };
