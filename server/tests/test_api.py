@@ -327,3 +327,20 @@ def test_text_export_and_reimport(client, admin):
     assert len(after) == len(before) + 1
     new = [t for t in after.values() if t["title"] == "新文章"][0]
     assert new["sort_order"] == 5 and new["status"] == "draft"
+
+
+def test_delete_users_bulk(client, admin):
+    from app.db import SessionLocal
+    from app.models import PracticeSession, User
+    s1, s2 = make_student(client, admin, "d001"), make_student(client, admin, "d002")
+    assert client.post("/api/pet", json={"species": "dog"}, headers=s1).status_code == 200
+    users = {u["username"]: u["id"] for u in client.get("/api/admin/users", headers=admin).json()}
+    me = users["admin"]
+    r = client.post("/api/admin/users/delete-bulk", json={"ids": [users["d001"], users["d002"], me]}, headers=admin).json()
+    assert r["deleted"] == 2 and r["skipped_self"] and r["backup"]
+    left = {u["username"] for u in client.get("/api/admin/users", headers=admin).json()}
+    assert "d001" not in left and "d002" not in left and "admin" in left
+    with SessionLocal() as db:
+        assert db.get(User, users["d001"]) is None
+        from app.models import Pet
+        assert db.query(Pet).filter(Pet.user_id == users["d001"]).count() == 0

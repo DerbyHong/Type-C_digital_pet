@@ -226,25 +226,73 @@ async function renderAccounts() {
         <div><label>班級（學生）</label><input name="class_name" placeholder="例如 301"></div>
         <div><label>負責班級（老師，用逗號分開）</label><input name="teacher_classes" placeholder="例如 301,302"></div>
         <button>新增</button></form><div class="error" id="adderr"></div></div>
-    <h2>所有帳號</h2><div class="row" style="max-width:500px"><select id="frole"><option value="">全部身分</option><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option></select><input id="fq" placeholder="搜尋學號、姓名或班級"></div>
+    <h2>所有帳號</h2>
+    <div class="row" style="max-width:620px"><select id="frole"><option value="">全部身分</option><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option></select><input id="fq" placeholder="搜尋學號、姓名或班級"></div>
+    <div class="classpick"><span class="muted">班級（可以選很多個）：</span><span id="fclasses"></span><button type="button" class="small ghost" id="fclear">全部班級</button></div>
+    <div class="row bulkbar"><div id="picked" class="muted">勾選帳號後可以一次刪除</div>
+      <button class="gray" id="pick-shown">勾選篩選出來的全部</button>
+      <button class="red" id="bulk-del" disabled>刪除所選帳號</button></div>
     <div id="tbl" style="overflow:auto;margin-top:12px"></div>`;
   const users = await api("/api/admin/users");
+  const classOf = (u) => [u.class_name, ...(u.teacher_classes || "").split(",")].map((c) => (c || "").trim()).filter(Boolean);
+  const classes = [...new Set(users.flatMap(classOf))].sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+  const chosen = new Set(), picked = new Set();
+  let shown = [];
+  document.getElementById("fclasses").innerHTML = classes.map((c) => `<label class="chip"><input type="checkbox" data-class="${esc(c)}">${esc(c)}</label>`).join("") || `<span class="muted">（還沒有班級）</span>`;
+  const syncPicked = () => {
+    document.getElementById("picked").textContent = picked.size ? `已勾選 ${picked.size} 個帳號` : "勾選帳號後可以一次刪除";
+    document.getElementById("bulk-del").disabled = !picked.size;
+    const all = document.getElementById("pick-all");
+    if (all) all.checked = shown.length > 0 && shown.every((u) => picked.has(u.id));
+  };
   const draw = () => {
     const role = document.getElementById("frole").value, q = document.getElementById("fq").value.trim();
-    const rows = users.filter((u) => (!role || u.role === role) && (!q || [u.username, u.display_name, u.class_name, u.teacher_classes].some((x) => (x || "").includes(q))));
+    shown = users.filter((u) => (!role || u.role === role)
+      && (!chosen.size || classOf(u).some((c) => chosen.has(c)))
+      && (!q || [u.username, u.display_name, u.class_name, u.teacher_classes].some((x) => (x || "").includes(q))));
     sortableTable(document.getElementById("tbl"), [
+      { label: `<input type="checkbox" id="pick-all" title="全選（目前篩選出來的）">`, render: (u) => `<input type="checkbox" data-pick="${u.id}" ${picked.has(u.id) ? "checked" : ""}>` },
       { key: "username", label: "帳號" }, { key: "display_name", label: "姓名" },
       { key: "role", label: "身分", render: (u) => ROLE[u.role] },
       { key: "class_name", label: "班級" }, { key: "teacher_classes", label: "負責班級" },
       { label: "狀態", render: (u) => !u.active ? `<span class="tag">停用</span>` : u.locked ? `<span class="tag warn">鎖定</span>` : u.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
       { label: "", render: (u) => `<button class="small gray" data-edit="${u.id}">編輯</button> <button class="small" data-reset="${u.id}">重設密碼</button>` },
-    ], rows);
-    document.querySelectorAll("[data-reset]").forEach((b) => (b.onclick = async () => {
-      const u = users.find((x) => x.id === +b.dataset.reset);
+    ], shown);
+    document.getElementById("tbl").querySelector("thead").insertAdjacentHTML("beforebegin", `<caption class="muted">共 ${shown.length} 個帳號</caption>`);
+    syncPicked();
+  };
+  const tbl = document.getElementById("tbl");
+  // 用事件委派：表格點欄位排序、重畫之後按鈕還是有效
+  tbl.addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-reset]"), ed = e.target.closest("[data-edit]");
+    if (r) {
+      const u = users.find((x) => x.id === +r.dataset.reset);
       if (!confirm(`要把 ${u.username} 的密碼重設成帳號本身嗎？`)) return;
       await api(`/api/admin/users/${u.id}/reset-password`, { method: "POST" }); toast("已重設密碼"); renderAccounts();
-    }));
-    document.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => editUser(users.find((x) => x.id === +b.dataset.edit))));
+    } else if (ed) editUser(users.find((x) => x.id === +ed.dataset.edit));
+  });
+  tbl.addEventListener("change", (e) => {
+    if (e.target.id === "pick-all") shown.forEach((u) => (e.target.checked ? picked.add(u.id) : picked.delete(u.id)));
+    else if (e.target.dataset.pick) { const id = +e.target.dataset.pick; if (e.target.checked) picked.add(id); else picked.delete(id); }
+    tbl.querySelectorAll("[data-pick]").forEach((c) => (c.checked = picked.has(+c.dataset.pick)));
+    syncPicked();
+  });
+  document.getElementById("fclasses").addEventListener("change", (e) => {
+    const c = e.target.dataset.class; if (c == null) return;
+    if (e.target.checked) chosen.add(c); else chosen.delete(c);
+    draw();
+  });
+  document.getElementById("fclear").onclick = () => { chosen.clear(); document.querySelectorAll("[data-class]").forEach((c) => (c.checked = false)); draw(); };
+  document.getElementById("pick-shown").onclick = () => { shown.forEach((u) => picked.add(u.id)); draw(); };
+  document.getElementById("bulk-del").onclick = async () => {
+    const list = users.filter((u) => picked.has(u.id));
+    const names = list.slice(0, 10).map((u) => `${u.username} ${u.display_name || ""}`).join("\n") + (list.length > 10 ? `\n……等 ${list.length} 個` : "");
+    if (!confirm(`確定要刪除這 ${list.length} 個帳號嗎？\n\n${names}\n\n他們的寵物、練習紀錄也會一起刪除，刪除後無法復原。\n（伺服器會先自動備份一份資料庫。只是畢業或轉學，也可以改用「編輯」→ 停用。）`)) return;
+    try {
+      const r = await api("/api/admin/users/delete-bulk", { json: { ids: [...picked] } });
+      toast(`已刪除 ${r.deleted} 個帳號${r.skipped_self ? "（你自己的帳號不能刪除，已略過）" : ""}`);
+      renderAccounts();
+    } catch (err) { toast(err.message); }
   };
   document.getElementById("frole").onchange = draw; document.getElementById("fq").oninput = draw; draw();
   document.getElementById("add").onsubmit = async (e) => {
