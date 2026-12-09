@@ -290,13 +290,15 @@ function renderChoices() {
 async function renderTexts() {
   const list = $("#text-list");
   const lang = choice.lang;
-  if (!textsCache[lang]) {
+  let texts = textsCache[lang];
+  if (!texts) {
     list.innerHTML = `<p class="muted">載入中…</p>`;
-    try { textsCache[lang] = await api.invoke("texts", lang); }
+    // 先放到區域變數：等待伺服器回應時，textsCache 可能被清空換成新的物件
+    try { texts = await api.invoke("texts", lang); }
     catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+    textsCache[lang] = texts;
   }
   if (lang !== choice.lang) return;
-  const texts = textsCache[lang];
   // 已經選好的文章換成剛拿到的最新版本（後台可能改過注音）；被下架了就取消選擇
   if (choice.text) choice.text = texts.find((t) => t.id === choice.text.id) || null;
   // 已經完整打完過的文章標「已完成」（看目前選的模式；還沒選模式就看任何模式）
@@ -370,8 +372,30 @@ function startPractice(text, mode) {
     $("#p-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }, 500);
   show("practice");
+  fitPractice();
   api.invoke("pet-say", { text: "加油！我在旁邊幫你打氣！", mood: "happy" });
 }
+
+// 文章太長時，文章框只顯示幾行、可以捲動：打到哪裡就自動捲到哪裡
+function keepCurVisible() {
+  const t = $("#target"), c = t && t.querySelector(".cur");
+  if (!c || t.scrollHeight <= t.clientHeight) return;
+  const top = c.offsetTop, pad = 40; // .target 是 position: relative，offsetTop 就是在框裡的位置
+  if (top - pad < t.scrollTop) t.scrollTop = Math.max(0, top - pad);
+  else if (top + c.offsetHeight + pad > t.scrollTop + t.clientHeight) t.scrollTop = top + c.offsetHeight + pad - t.clientHeight;
+}
+// 練習畫面比視窗高（螢幕比較小、有工作列、Windows 顯示比例 125%）時，整個縮小到放得下，鍵盤才不會被切掉
+function fitPractice() {
+  const body = $("#p-body");
+  if (!body || !$("#s-practice").classList.contains("active")) return;
+  body.style.zoom = 1;
+  window.scrollTo(0, 0); // 從首頁捲下來進入練習時，先捲回最上面再量
+  const avail = window.innerHeight - body.getBoundingClientRect().top;
+  const need = body.scrollHeight;
+  body.style.zoom = need > avail ? Math.max(0.5, (avail - 4) / need).toFixed(3) : 1;
+  keepCurVisible();
+}
+window.addEventListener("resize", fitPractice);
 
 function updateCounters() {
   const p = state.user && state.user.pet;
@@ -415,6 +439,7 @@ function drawZhuyin(wrongCode) {
     const i = +el.dataset.i; const r = d.results[i];
     el.className = "ch" + (r === true ? " ok" : r === false ? " bad" : "") + (!d.done && d.current.idx === i ? " cur" : "");
   });
+  keepCurVisible();
   if (d.done) return;
   const it = d.current;
   $("#big-char").textContent = it.char;
@@ -439,6 +464,7 @@ function drawLetter(wrongCode) {
     const i = +el.dataset.i;
     el.className = "ch" + (i < d.pos ? (current.letterBad.has(i) ? " bad" : " ok") : "") + (i === d.pos ? " cur" : "");
   });
+  keepCurVisible();
   if (!d.done) highlightKey(LETTER_CODE(d.expected), wrongCode);
 }
 
@@ -510,6 +536,7 @@ function setupText(body) {
     r.marks.forEach((m, i) => { if (els[i]) els[i].className = (zh ? "ch" : "word") + (m === true ? " ok" : m === false ? " bad" : ""); });
     const next = r.marks.indexOf(null);
     if (next >= 0 && els[next]) els[next].classList.add("cur");
+    keepCurVisible();
     updateCounters();
     if (r.complete) { current.completed = true; finishPractice(); }
   }
