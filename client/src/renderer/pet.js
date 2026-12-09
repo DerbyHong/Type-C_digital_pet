@@ -77,7 +77,7 @@ const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
 function render() {
   if (!pet) return;
-  player.set(pet.species, petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
+  player.set(petSkin(pet), petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
   const qb = document.getElementById("quests");
   qb.hidden = !questCount; qb.textContent = `📜${questCount}`;

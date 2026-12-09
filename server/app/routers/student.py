@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import ADOPT_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
+from ..game import ADOPT_LEVEL, COLOR_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
 from ..models import Pet, PetAlbum, PracticeSession, Text_, User, now, to_utc_naive
 from .. import quests as Q
 from ..security import ready_user
@@ -168,7 +168,8 @@ def adopt_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depen
         raise HTTPException(400, f"寵物升到 Lv.{ADOPT_LEVEL} 才可以領養第二隻寵物喔")
     if body.species not in SPECIES:
         raise HTTPException(400, "請選小雞、小貓或小狗")
-    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp, hatched=pet.hatched))
+    user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp, hatched=pet.hatched, color=pet.color or ""))
+    pet.color = ""
     pet.species = body.species
     pet.name = body.name.strip() or SPECIES[body.species]
     pet.xp = 0
@@ -193,9 +194,27 @@ def swap_pet(body: SwapIn, user: User = Depends(ready_user), db: Session = Depen
     pet.name, a.name = a.name, pet.name
     pet.xp, a.xp = a.xp, pet.xp
     pet.hatched, a.hatched = a.hatched, pet.hatched
+    pet.color, a.color = a.color or "", pet.color or ""
     a.graduated_at = now()
     db.commit()
     return {"pet": pet_info(pet), "album": album_info(user)}
+
+
+class ColorIn(BaseModel):
+    color: str = Field(default="", max_length=20, pattern=r"^[a-z]*$")
+
+
+@router.put("/pet/color")
+def set_pet_color(body: ColorIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """換毛色（"" = 原色）。顏色清單在學生端 assets/pets/colors.js；沒有的顏色學生端會顯示原色。"""
+    pet = user.pet
+    if not pet:
+        raise HTTPException(400, "你還沒有寵物")
+    if not pet.hatched or pet_info(pet)["level"] < COLOR_LEVEL:
+        raise HTTPException(400, f"寵物升到 Lv.{COLOR_LEVEL} 才可以換毛色喔")
+    pet.color = body.color
+    db.commit()
+    return pet_info(pet)
 
 
 class FeedIn(BaseModel):

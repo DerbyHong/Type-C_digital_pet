@@ -53,6 +53,7 @@ class Pet(Base):
     xp: Mapped[int] = mapped_column(Integer, default=0)
     hatched: Mapped[bool] = mapped_column(Boolean, default=False)
     food: Mapped[int] = mapped_column(Integer, default=0)  # 還沒餵的飼料（1 顆 = 1 點經驗值）
+    color: Mapped[str] = mapped_column(String(20), default="")  # 毛色（"" = 原色，其他見 client/assets/pets/colors.js）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     user: Mapped[User] = relationship(back_populates="pet")
@@ -68,6 +69,7 @@ class PetAlbum(Base):
     name: Mapped[str] = mapped_column(String(20), default="")
     xp: Mapped[int] = mapped_column(Integer, default=0)
     hatched: Mapped[bool] = mapped_column(Boolean, default=True)  # 換回來的蛋也可以放進相簿
+    color: Mapped[str] = mapped_column(String(20), default="")
     graduated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 

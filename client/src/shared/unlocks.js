@@ -9,6 +9,7 @@
     { level: 3, id: "talk", name: "新台詞", desc: "寵物會叫你的名字、幫你加油。" },
     { level: 4, id: "spin", name: "動作：轉圈圈", desc: "在寵物身上按右鍵選「轉圈圈」。" },
     { level: 5, id: "cookie", name: "點心：小餅乾", desc: "右鍵「點心」→ 小餅乾。" },
+    { level: 5, id: "color", name: "換毛色", desc: "在首頁的「換毛色」挑顏色，或右鍵「換毛色」。" },
     { level: 6, id: "teen", name: "進化：成長期", desc: "寵物長大了！" },
     { level: 7, id: "hat", name: "配件：帽子", desc: "右鍵「配件」→ 帽子。" },
     { level: 8, id: "bg-grass", name: "練習背景：草原", desc: "在首頁的「練習背景」選擇。" },

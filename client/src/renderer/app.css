@@ -153,3 +153,11 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .album-row span { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
 .album-row small { color: #8b7f72; font-size: 13px; }
 .album-row button { padding: 4px 10px; font-size: 14px; }
+
+/* 換毛色 */
+.color-box { margin-top: 12px; }
+.color-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.color-choices button { display: flex; flex-direction: column; align-items: center; padding: 4px 6px; background: #fff; border: 2px solid #ead9bf; border-radius: 10px; color: #3b2a20; width: auto; margin: 0; }
+.color-choices button.selected { border-color: #e8862e; background: #fff1d6; }
+.color-choices canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.color-choices small { font-size: 12px; }

@@ -235,7 +235,7 @@ function renderUnlocks(p) {
   $("#album").hidden = !album.length;
   // 相簿裡的寵物可以「叫出來」跟桌面上的交換（桌面上一次一隻，飼料只會餵給桌面上那隻）
   $("#album").innerHTML = `<b>📖 寵物相簿</b><small class="muted">　按「叫出來」可以跟桌面上的寵物交換</small>${album.map((a, i) => `<div class="album-row"><canvas width="48" height="48" data-i="${i}"></canvas><span>${esc(a.name)}<small>${esc(a.species_name)}・${a.hatched ? `Lv.${a.level}` : "蛋"}</small></span><button class="small" data-swap="${a.id}">叫出來</button></div>`).join("")}`;
-  $$("#album canvas").forEach((c) => { const a = album[+c.dataset.i]; drawPet(c, a.species, a.stage || "adult", "idle"); });
+  $$("#album canvas").forEach((c) => { const a = album[+c.dataset.i]; drawPet(c, petSkin(a), a.stage || "adult", "idle"); });
   $$("#album [data-swap]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try {
@@ -245,6 +245,27 @@ function renderUnlocks(p) {
       renderHome();
     } catch (err) { b.disabled = false; alert(err.message); }
   }));
+}
+
+// 換毛色：孵化後隨時可以換（原色＋ assets/pets/colors.js 裡這種寵物的顏色）
+function renderColors(p) {
+  const colors = (window.PET_COLORS || {})[p.species] || [];
+  const box = $("#color-box");
+  box.hidden = !T.unlocked(p, "color") || !colors.length;
+  if (box.hidden) return;
+  const all = [{ id: "", name: "原色", swatch: "" }, ...colors];
+  $("#color-choices").innerHTML = all.map((c) => `<button data-color="${c.id}" class="${(p.color || "") === c.id ? "selected" : ""}" title="${esc(c.name)}"><canvas width="40" height="40"></canvas><small>${esc(c.name)}</small></button>`).join("");
+  $$("#color-choices button").forEach((b) => {
+    drawPet($("canvas", b), b.dataset.color ? `${p.species}@${b.dataset.color}` : p.species, p.stage, "idle");
+    b.onclick = async () => {
+      if ((p.color || "") === b.dataset.color) return;
+      try {
+        const pet = await api.invoke("set-color", b.dataset.color);
+        state.user.pet = pet;
+        renderHome();
+      } catch (err) { alert(err.message); }
+    };
+  });
 }
 
 // ---------- 首頁 ----------
@@ -262,7 +283,8 @@ function renderHome() {
   const u = state.user; if (!u || !u.pet) return;
   const p = u.pet;
   $("#who").textContent = `${u.display_name || ""}（${u.username}）${u.class_name ? "・" + u.class_name + " 班" : ""}`;
-  drawPet($("#home-pet"), p.species, petVisualStage(p), "idle");
+  drawPet($("#home-pet"), petSkin(p), petVisualStage(p), "idle");
+  renderColors(p);
   $("#pet-name").textContent = p.name;
   $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
   if (p.level_xp_next == null) { // 滿級

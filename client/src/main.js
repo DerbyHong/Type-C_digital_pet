@@ -4,6 +4,12 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { unlocked, UNLOCKS } = require("./shared/unlocks.js");
+// 寵物可以換的毛色（assets/pets/colors.js 是給網頁用的，這裡把 JSON 那段讀出來）
+let PET_COLORS = {};
+try {
+  const js = fs.readFileSync(path.join(__dirname, "..", "assets", "pets", "colors.js"), "utf8");
+  PET_COLORS = JSON.parse(js.slice(js.indexOf("=") + 1).trim().replace(/;$/, ""));
+} catch { /* 沒有顏色檔就不顯示換毛色 */ }
 
 app.setAppUserModelId("tw.edu.typec.client");
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -197,6 +203,14 @@ async function refreshMe() {
   } catch { /* 連不上就先用舊資料 */ } finally { refreshing = false; }
 }
 
+async function setColor(color) {
+  const pet = await call("PUT", "/api/pet/color", { color });
+  session.user.pet = pet;
+  broadcast();
+  say("換新顏色了！好看嗎？", "happy");
+  return pet;
+}
+
 function showMain() {
   refreshMe();
   if (!mainWin) createMainWindow();
@@ -334,6 +348,7 @@ const handlers = {
     broadcast();
     return res;
   },
+  "set-color": (color) => setColor(color),
   "swap-pet": async (albumId) => {
     const res = await call("POST", "/api/pet/swap", { album_id: albumId });
     session.user.pet = res.pet; session.user.album = res.album;
@@ -372,6 +387,13 @@ const handlers = {
         item("hat", "帽子", act("wear", "hat"), { type: "checkbox", checked: !!hat }),
         item("scarf", "圍巾", act("wear", "scarf"), { type: "checkbox", checked: !!scarf }),
       ] },
+      ...((PET_COLORS[pet && pet.species] || []).length ? [item("color", "🎨 換毛色", null, {
+        click: undefined,
+        submenu: [{ id: "", name: "原色" }, ...PET_COLORS[pet.species]].map((c) => ({
+          label: c.name, type: "radio", checked: (pet.color || "") === c.id,
+          click: () => setColor(c.id).catch(() => {}),
+        })),
+      })] : []),
       sleeping ? { label: "叫醒牠", click: act("wake") } : { label: "讓牠睡一下", click: act("sleep") },
       { type: "separator" },
       ...trayItems(),

@@ -356,3 +356,29 @@ def test_delete_users_bulk(client, admin):
         assert db.get(User, users["d001"]) is None
         from app.models import Pet
         assert db.query(Pet).filter(Pet.user_id == users["d001"]).count() == 0
+
+
+def test_pet_color(client, admin):
+    from app.db import SessionLocal
+    from app.models import User
+    s = make_student(client, admin, "c001")
+    client.post("/api/pet", json={"species": "cat"}, headers=s)
+    assert client.put("/api/pet/color", json={"color": "orange"}, headers=s).status_code == 400  # 蛋
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="c001").one()
+        u.pet.hatched, u.pet.xp = True, 600  # Lv.4
+        db.commit()
+    assert client.put("/api/pet/color", json={"color": "orange"}, headers=s).status_code == 400  # 還沒 Lv.5
+    with SessionLocal() as db:
+        u = db.query(User).filter_by(username="c001").one()
+        u.pet.xp = 10500
+        db.commit()
+    assert client.put("/api/pet/color", json={"color": "Bad/../x"}, headers=s).status_code == 422
+    assert client.put("/api/pet/color", json={"color": "orange"}, headers=s).json()["color"] == "orange"
+    assert client.get("/api/auth/me", headers=s).json()["pet"]["color"] == "orange"
+    # 領養新寵物：橘貓帶著顏色進相簿，新蛋是原色；交換時顏色跟著走
+    r = client.post("/api/pet/adopt", json={"species": "dog"}, headers=s).json()
+    assert r["pet"]["color"] == "" and r["album"][0]["color"] == "orange"
+    r = client.post("/api/pet/swap", json={"album_id": r["album"][0]["id"]}, headers=s).json()
+    assert r["pet"]["color"] == "orange" and r["album"][0]["color"] == ""
+    assert client.put("/api/pet/color", json={"color": ""}, headers=s).json()["color"] == ""
