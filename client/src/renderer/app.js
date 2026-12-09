@@ -32,17 +32,17 @@ api.on("state", (s) => {
   const wasLoggedIn = !!(state.user);
   state = s; updatePending();
   // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
-  if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  if (wasLoggedIn && !s.user) { leavePractice(); textsCache = {}; route(); return; }
   // 寵物被管理者刪除了：回到選寵物畫面
   if (s.user && !s.user.pet && !current && !adopting) { route(); return; }
   // 不在練習中：文章清單下次重新向伺服器拿（老師在後台改了注音、上架新文章，打開練習視窗就看得到）
-  if (!current) textsCache = {};
+  if (!current) textsStale = true;
   if ($("#s-home").classList.contains("active")) renderHome();
 });
 function leavePractice() {
   if (current) { clearInterval(current.clock); current.finished = true; current = null; }
   $("#rest").hidden = true;
-  textsCache = {};
+  textsStale = true;
 }
 function updatePending() {
   const el = $("#pending");
@@ -245,7 +245,8 @@ const MODES = {
   en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按。適合剛開始練習（經驗值一半）" },
     { id: "text", name: "文字輸入模式", desc: "照著文章打出英文句子。經驗值比較多！" }],
 };
-let textsCache = {};
+// 文章清單：先用手上的舊清單馬上畫出來，同時在背景向伺服器拿新的，有變才重畫（不會閃一下「載入中…」）
+let textsCache = {}, textsStale = false, textsFetching = {};
 
 function renderHome() {
   const u = state.user; if (!u || !u.pet) return;
@@ -290,21 +291,30 @@ function renderChoices() {
 async function renderTexts() {
   const list = $("#text-list");
   const lang = choice.lang;
-  let texts = textsCache[lang];
-  if (!texts) {
-    list.innerHTML = `<p class="muted">載入中…</p>`;
-    // 先放到區域變數：等待伺服器回應時，textsCache 可能被清空換成新的物件
+  if (textsStale) { textsStale = false; for (const k of Object.keys(textsCache)) textsCache[k].stale = true; }
+  let entry = textsCache[lang];
+  if (!entry) {
+    list.innerHTML = `<p class="muted">載入中…</p>`; list._html = null;
+    let texts; // 先放到區域變數：等待伺服器回應時，textsCache 可能被換掉
     try { texts = await api.invoke("texts", lang); }
-    catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
-    textsCache[lang] = texts;
+    catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; list._html = null; return; }
+    entry = textsCache[lang] = { texts, json: JSON.stringify(texts) };
+  } else if (entry.stale && !textsFetching[lang]) {
+    entry.stale = false; textsFetching[lang] = true;
+    api.invoke("texts", lang).then((texts) => {
+      const json = JSON.stringify(texts);
+      if (json !== entry.json) { textsCache[lang] = { texts, json }; if (choice.lang === lang) renderTexts(); }
+    }).catch(() => {}).finally(() => { textsFetching[lang] = false; });
   }
+  const texts = entry.texts;
   if (lang !== choice.lang) return;
   // 已經選好的文章換成剛拿到的最新版本（後台可能改過注音）；被下架了就取消選擇
   if (choice.text) choice.text = texts.find((t) => t.id === choice.text.id) || null;
   // 已經完整打完過的文章標「已完成」（看目前選的模式；還沒選模式就看任何模式）
   const doneIn = (t) => (t.completed_modes || []).some((m) => !choice.mode || m === choice.mode);
-  list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
+  const html = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
     : `<p class="muted">老師還沒有放文章喔</p>`;
+  if (list._html !== html) { list.innerHTML = html; list._html = html; } // 內容一樣就不重畫
   $$("#text-list button").forEach((b) => (b.onclick = () => { choice.text = texts.find((t) => t.id === +b.dataset.id); renderTexts(); }));
   $("#start").disabled = !(choice.mode && choice.text);
 }
@@ -563,7 +573,7 @@ async function finishPractice() {
   let res;
   try { res = await api.invoke("submit-practice", payload); }
   catch (err) { res = { error: err.message }; }
-  textsCache = {}; // 重新拿文章列表，才會標出剛打完的「已完成」
+  textsStale = true; // 重新拿文章列表，才會標出剛打完的「已完成」
   showResult(c, duration, res, before);
 }
 
