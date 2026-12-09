@@ -287,9 +287,9 @@ async function renderTexts() {
   const texts = await api("/api/admin/texts");
   $app.innerHTML = `<h1>題庫管理</h1>
     <div class="row" style="margin-bottom:12px"><div class="muted">只有「已上架」的文章學生才看得到。新增或匯入的文章都是「未上架」，請先預覽、確認注音後再上架。</div><button id="new">＋ 新增文章</button></div>
-    <div class="card"><h2 style="margin-top:0">批次匯入文章</h2><p class="muted">Excel 或 CSV，欄位：<b>標題、作者、來源、授權說明、語言（中文／英文）、年級（例如 3-4）、內容</b>。</p>
-      <p class="muted">不知道怎麼填？先下載範本，照著範例填好再上傳。</p>
-      <div class="row"><a href="/api/admin/texts/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div></div>
+    <div class="card"><h2 style="margin-top:0">批次匯入文章</h2><p class="muted">Excel 或 CSV，欄位：<b>編號、順序、標題、作者、來源、授權說明、語言（中文／英文）、年級（例如 3-4）、內容</b>。新文章的編號留空白。</p>
+      <p class="muted">新增文章：先下載範本，照著範例填好再上傳。<br>大量修改現有文章：按「下載所有題庫」，在 Excel 裡改好（編號不要動），再匯入就會更新原本的文章，上架狀態不變。</p>
+      <div class="row"><a href="/api/admin/texts/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><a href="/api/admin/texts/export" download><button type="button" class="gray">⬇ 下載所有題庫</button></a><input type="file" id="tfile" accept=".csv,.xlsx"><button id="timport">匯入</button></div><div id="tresult" class="muted"></div></div>
     <div class="row bulkbar"><div id="picked" class="muted">勾選文章後可以一次上架或下架</div>
       <button class="gray" id="pick-drafts">勾選所有未上架</button>
       <button class="green" id="bulk-pub" disabled>一鍵上架所選</button>
@@ -337,7 +337,15 @@ async function renderTexts() {
     const f = document.getElementById("tfile").files[0];
     if (!f) return toast("請先選擇檔案");
     const fd = new FormData(); fd.append("file", f);
-    try { const r = await api("/api/admin/texts/import", { method: "POST", body: fd }); toast(`匯入 ${r.created} 篇（未上架）${r.errors.length ? "，有 " + r.errors.length + " 列有問題" : ""}`); renderTexts(); }
+    try {
+      const r = await api("/api/admin/texts/import", { method: "POST", body: fd });
+      toast(`新增 ${r.created} 篇（未上架）、更新 ${r.updated} 篇${r.errors.length ? "，有 " + r.errors.length + " 列有問題" : ""}`);
+      await renderTexts();
+      const msg = [`新增 ${r.created} 篇（未上架）、更新 ${r.updated} 篇。`];
+      if (r.rezhuyin.length) msg.push(`這些文章內容有改，注音已重新標注，請打開檢查破音字：${r.rezhuyin.map(esc).join("、")}`);
+      msg.push(...r.errors.map(esc));
+      document.getElementById("tresult").innerHTML = msg.join("<br>");
+    }
     catch (err) { toast(err.message); }
   };
 }

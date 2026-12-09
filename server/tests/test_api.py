@@ -155,7 +155,7 @@ def test_excel_templates_round_trip(client, admin):
     assert r.status_code == 200 and r.content[:2] == b"PK"
     res = client.post("/api/admin/texts/import", headers=admin,
                       files={"file": ("t.xlsx", io.BytesIO(r.content), "application/octet-stream")}).json()
-    assert res == {"created": 2, "errors": []}
+    assert (res["created"], res["updated"], res["errors"]) == (2, 0, [])
     r = client.get("/api/admin/users/template", headers=admin)
     res = client.post("/api/admin/users/import", headers=admin,
                       files={"file": ("u.xlsx", io.BytesIO(r.content), "application/octet-stream")}).json()
@@ -294,3 +294,36 @@ def test_panel_cache_busting(client):
     r = client.get("/")
     assert f"/static/app.js?v={VERSION}" in r.text and r.headers["cache-control"] == "no-cache"
     assert client.get(f"/static/app.js?v={VERSION}").headers["cache-control"] == "no-cache"
+
+
+def test_text_export_and_reimport(client, admin):
+    from openpyxl import Workbook, load_workbook
+    r = client.get("/api/admin/texts/export", headers=admin)
+    assert r.status_code == 200
+    ws = load_workbook(io.BytesIO(r.content)).active
+    rows = [[c.value for c in row] for row in ws.iter_rows()]
+    assert rows[0][:3] == ["編號", "順序", "標題"]
+    first, second = rows[1], rows[2]
+    tid1, tid2 = int(first[0]), int(second[0])
+    before = {t["id"]: t for t in client.get("/api/admin/texts", headers=admin).json()}
+    client.post(f"/api/admin/texts/{tid1}/status", json={"status": "published"}, headers=admin)
+    # 改順序（內容不變）、改第二篇內容、加一篇新的、一列錯的編號
+    first[1] = 99
+    second[8] = "白日依山盡，黃河入海流。"
+    wb = Workbook(); w = wb.active
+    w.append(rows[0])
+    w.append(first); w.append(second)
+    w.append(["", 5, "新文章", "某", "", "", "中文", "3-4", "春眠不覺曉。", ""])
+    w.append([99999, 1, "不存在", "", "", "", "中文", "3", "一二三。", ""])
+    buf = io.BytesIO(); wb.save(buf)
+    r = client.post("/api/admin/texts/import", files={"file": ("t.xlsx", buf.getvalue(), "application/octet-stream")}, headers=admin)
+    j = r.json()
+    assert (j["created"], j["updated"], len(j["errors"])) == (1, 2, 1)
+    assert j["rezhuyin"] == [second[2]]
+    after = {t["id"]: t for t in client.get("/api/admin/texts", headers=admin).json()}
+    assert after[tid1]["sort_order"] == 99 and after[tid1]["status"] == "published"
+    assert after[tid1]["zhuyin"] == before[tid1]["zhuyin"]
+    assert after[tid2]["content"] == "白日依山盡，黃河入海流。"
+    assert len(after) == len(before) + 1
+    new = [t for t in after.values() if t["title"] == "新文章"][0]
+    assert new["sort_order"] == 5 and new["status"] == "draft"
