@@ -64,3 +64,11 @@ tr:hover td { background: #fffaf0; }
 .chip input { width: auto; margin: 0; }
 .chip:has(input:checked) { background: #fde3c4; border-color: #e8862e; }
 caption { text-align: left; padding: 4px 0; }
+
+/* 更新日誌 */
+.changelog h2 { margin: 0 0 6px; font-size: 20px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.changelog h2 small { font-size: 14px; font-weight: normal; }
+.changelog ul { margin: 6px 0 0; padding-left: 22px; line-height: 1.7; }
+.newver { margin: 12px 24px 0; padding: 10px 16px; background: #fff3c4; border: 1px solid #e8c25a; border-radius: 10px; display: flex; align-items: center; gap: 12px; }
+.newver a { font-weight: bold; }
+.newver button { margin-left: auto; }

@@ -54,6 +54,13 @@ app.include_router(staff.router)
 app.include_router(admin.router)
 
 
+@app.get("/api/changelog")
+def changelog():
+    """更新日誌（新的在前面）。client=true 表示那一版學生端有改，要重新安裝學生端。"""
+    import json
+    return json.loads((Path(__file__).parent / "changelog.json").read_text(encoding="utf-8"))
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "name": "Type-C", "version": app.version,

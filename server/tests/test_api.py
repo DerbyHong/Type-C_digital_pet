@@ -410,3 +410,11 @@ def test_seat_no_and_user_export(client, admin):
     assert (j["created"], j["updated"], j["errors"]) == (0, 3, [])
     users = {u["username"]: u for u in client.get("/api/admin/users", headers=admin).json()}
     assert users["e009"]["seat_no"] == 3 and users["e001"]["display_name"] == "甲甲" and users["t501"]["role"] == "teacher"
+
+
+def test_changelog_lists_current_version_first(client):
+    from app.version import VERSION
+    log = client.get("/api/changelog").json()
+    assert log[0]["version"] == VERSION  # 發新版時記得在 changelog.json 最上面加一筆
+    for v in log:
+        assert v["date"] and v["items"] and isinstance(v["client"], bool)

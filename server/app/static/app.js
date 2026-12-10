@@ -471,8 +471,34 @@ async function renderTextEdit(id) {
 }
 
 // ---------- 路由 ----------
+// ---------- 更新日誌 ----------
+async function renderChangelog() {
+  const log = await api("/api/changelog");
+  if (health) localStorage.setItem("seenVersion", health.version);
+  document.getElementById("newver")?.remove();
+  $app.innerHTML = `<h1>更新日誌</h1><p class="muted">每一版改了什麼（新的在最上面）。標「學生端要重裝」的版本，請到各台電腦重新安裝學生端。</p>
+    ${log.map((v) => `<div class="card changelog"><h2>v${esc(v.version)} <small class="muted">${esc(v.date)}</small>
+      ${health && v.version === health.version ? `<span class="tag ok">目前版本</span>` : ""}
+      ${v.client ? `<span class="tag warn">學生端要重裝</span>` : `<span class="tag">學生端沒有變動</span>`}</h2>
+      <ul>${v.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}`;
+}
+// 伺服器換新版後，第一次打開後台時提醒看更新日誌
+function newVersionNotice() {
+  if (!health || document.getElementById("newver")) return;
+  const seen = localStorage.getItem("seenVersion");
+  if (!seen) { localStorage.setItem("seenVersion", health.version); return; } // 第一次用這台電腦就不提醒
+  if (seen === health.version) return;
+  const bar = document.createElement("div");
+  bar.id = "newver"; bar.className = "newver";
+  bar.innerHTML = `🎉 伺服器已經更新到 v${esc(health.version)}！<a href="#/changelog">看看更新了什麼</a><button class="small ghost" type="button">知道了</button>`;
+  bar.querySelector("button").onclick = () => { localStorage.setItem("seenVersion", health.version); bar.remove(); };
+  bar.querySelector("a").onclick = () => bar.remove();
+  document.getElementById("app").before(bar);
+}
+
 async function route() {
   if (!me) return;
+  newVersionNotice();
   const [, page, arg] = location.hash.split("/");
   document.querySelectorAll("header nav a").forEach((a) => a.classList.toggle("active", location.hash.startsWith(a.getAttribute("href")) || (page === "student" && a.getAttribute("href") === "#/classes") || (page === "text" && a.getAttribute("href") === "#/texts")));
   try {
@@ -480,6 +506,7 @@ async function route() {
     else if (page === "accounts" && me.role === "admin") await renderAccounts();
     else if (page === "texts" && me.role === "admin") await renderTexts();
     else if (page === "text" && me.role === "admin") await renderTextEdit(arg);
+    else if (page === "changelog") await renderChangelog();
     else await renderClasses(arg && decodeURIComponent(arg));
   } catch (err) { $app.innerHTML = `<div class="card error">${esc(err.message)}</div>`; }
 }
@@ -501,8 +528,9 @@ function showDownload() {
 }
 fetch("/api/health").then((r) => r.json()).then((h) => {
   health = h;
-  document.getElementById("version").innerHTML = `Type-C 伺服器 v${esc(h.version)}・<a href="${esc(h.client_download_url)}">下載學生端 v${esc(h.version)}</a>`;
+  document.getElementById("version").innerHTML = `Type-C 伺服器 v${esc(h.version)}・<a href="${esc(h.client_download_url)}">下載學生端 v${esc(h.version)}</a>・<a href="#/changelog">更新日誌</a>`;
   showDownload();
+  if (me) newVersionNotice();
 }).catch(() => {});
 
 (async () => {
