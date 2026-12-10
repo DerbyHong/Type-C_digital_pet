@@ -382,3 +382,31 @@ def test_pet_color(client, admin):
     r = client.post("/api/pet/swap", json={"album_id": r["album"][0]["id"]}, headers=s).json()
     assert r["pet"]["color"] == "orange" and r["album"][0]["color"] == ""
     assert client.put("/api/pet/color", json={"color": ""}, headers=s).json()["color"] == ""
+
+
+def test_seat_no_and_user_export(client, admin):
+    from openpyxl import Workbook, load_workbook
+    client.post("/api/admin/users", json={"username": "e002", "display_name": "乙", "class_name": "501", "seat_no": "2"}, headers=admin)
+    client.post("/api/admin/users", json={"username": "e001", "display_name": "甲", "class_name": "501", "seat_no": 1}, headers=admin)
+    client.post("/api/admin/users", json={"username": "e009", "display_name": "丙", "class_name": "501", "seat_no": ""}, headers=admin)
+    client.post("/api/admin/users", json={"username": "t501", "display_name": "老師", "role": "teacher", "teacher_classes": "501"}, headers=admin)
+    rows = client.get("/api/staff/students?class_name=501", headers=admin).json()
+    assert [(r["username"], r["seat_no"]) for r in rows] == [("e001", 1), ("e002", 2), ("e009", None)]
+    # 只匯出學生（501 班）：老師不會出現
+    r = client.get("/api/admin/users/export?role=student&classes=501", headers=admin)
+    ws = load_workbook(io.BytesIO(r.content)).active
+    data = [[c.value for c in row] for row in ws.iter_rows()]
+    assert data[0] == ["學號", "姓名", "班級", "座號", "身分", "負責班級"]
+    assert [d[0] for d in data[1:]] == ["e001", "e002", "e009"]
+    teachers = load_workbook(io.BytesIO(client.get("/api/admin/users/export?role=teacher", headers=admin).content)).active
+    assert "t501" in [row[0].value for row in teachers.iter_rows(min_row=2)]
+    # 改座號再匯入：依學號更新
+    data[3][3] = "3"; data[1][1] = "甲甲"
+    wb = Workbook(); w = wb.active
+    for d in data:
+        w.append(d)
+    buf = io.BytesIO(); wb.save(buf)
+    j = client.post("/api/admin/users/import", files={"file": ("u.xlsx", buf.getvalue(), "application/octet-stream")}, headers=admin).json()
+    assert (j["created"], j["updated"], j["errors"]) == (0, 3, [])
+    users = {u["username"]: u for u in client.get("/api/admin/users", headers=admin).json()}
+    assert users["e009"]["seat_no"] == 3 and users["e001"]["display_name"] == "甲甲" and users["t501"]["role"] == "teacher"

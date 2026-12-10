@@ -25,6 +25,7 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(40), default="")
     role: Mapped[str] = mapped_column(String(10), default="student")  # student / teacher / admin
     class_name: Mapped[str] = mapped_column(String(20), default="", index=True)  # 學生所屬班級
+    seat_no: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 座號（可以空白）
     teacher_classes: Mapped[str] = mapped_column(String(200), default="")  # 老師負責的班級，逗號分隔
     password_hash: Mapped[str] = mapped_column(String(100))
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
