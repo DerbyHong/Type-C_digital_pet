@@ -25,7 +25,7 @@ ROLE_ALIASES = {"學生": "student", "老師": "teacher", "導師": "teacher", "
 
 def user_row(u: User) -> dict:
     return {"id": u.id, "username": u.username, "display_name": u.display_name, "role": u.role,
-            "class_name": u.class_name, "teacher_classes": u.teacher_classes, "active": u.active,
+            "class_name": u.class_name, "seat_no": u.seat_no, "teacher_classes": u.teacher_classes, "active": u.active,
             "locked": u.locked, "must_change_password": u.must_change_password}
 
 
@@ -47,7 +47,17 @@ class UserIn(BaseModel):
     display_name: str = Field(default="", max_length=40)
     role: str = "student"
     class_name: str = Field(default="", max_length=20)
+    seat_no: int | str | None = None  # 表單送來可能是空字串
     teacher_classes: str = Field(default="", max_length=200)
+
+
+def _seat(v) -> int | None:
+    """座號：空白 → None；Excel 的 5.0 → 5；看不懂的也當空白。"""
+    try:
+        n = int(float(str(v).strip()))
+    except (TypeError, ValueError):
+        return None
+    return n if 0 < n < 1000 else None
 
 
 def _apply_user(u: User, body: UserIn):
@@ -56,6 +66,7 @@ def _apply_user(u: User, body: UserIn):
     u.display_name = body.display_name.strip()
     u.role = body.role
     u.class_name = body.class_name.strip()
+    u.seat_no = _seat(body.seat_no)
     u.teacher_classes = ",".join(c.strip() for c in body.teacher_classes.replace("、", ",").split(",") if c.strip())
 
 
@@ -205,13 +216,13 @@ def _rows_as_dicts(rows: list[list[str]], aliases: dict[str, str]) -> list[dict]
     return [dict(zip(header, r + [""] * (len(header) - len(r)))) for r in rows[1:]]
 
 
-USER_COLS = {"學號": "username", "帳號": "username", "姓名": "display_name", "班級": "class_name",
+USER_COLS = {"學號": "username", "帳號": "username", "姓名": "display_name", "班級": "class_name", "座號": "seat_no",
              "身分": "role", "角色": "role", "負責班級": "teacher_classes"}
 
 
 @router.post("/users/import")
-def import_users(file: UploadFile = File(...), _: User = Depends(admin_user), db: Session = Depends(get_db)):
-    """欄位：學號、姓名、班級（可選：身分、負責班級）。已存在的學號會更新姓名與班級（升年級時用）。"""
+def import_users(file: UploadFile = File(...), me: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """欄位：學號、姓名、班級（可選：座號、身分、負責班級）。已存在的學號會更新姓名、班級、座號（升年級時用）。"""
     items = _rows_as_dicts(read_table(file), USER_COLS)
     if items and "username" not in items[0]:
         raise HTTPException(400, "第一列要有「學號」欄位")
@@ -227,6 +238,9 @@ def import_users(file: UploadFile = File(...), _: User = Depends(admin_user), db
             errors.append(f"第 {i} 列：身分「{it.get('role')}」看不懂")
             continue
         u = db.scalar(select(User).where(User.username == username))
+        if u is not None and u.id == me.id and role != "admin":
+            errors.append(f"第 {i} 列：不能把自己的管理者帳號改成其他身分，已略過")
+            continue
         if u is None:
             u = User(username=username, password_hash=hash_secret(username), must_change_password=True)
             db.add(u)
@@ -236,6 +250,8 @@ def import_users(file: UploadFile = File(...), _: User = Depends(admin_user), db
         u.display_name = (it.get("display_name") or u.display_name or "").strip()
         u.class_name = (it.get("class_name") or "").strip().removesuffix(".0")
         u.role = role
+        if "seat_no" in it:  # 有「座號」欄才更新（空白 = 清除座號）
+            u.seat_no = _seat(it["seat_no"])
         if it.get("teacher_classes"):
             u.teacher_classes = ",".join(c.strip() for c in it["teacher_classes"].replace("、", ",").split(",") if c.strip())
     db.commit()
@@ -499,20 +515,51 @@ def text_template(_: User = Depends(admin_user)):
     )
 
 
+ROLE_NAMES = {"student": "學生", "teacher": "老師", "admin": "管理者"}
+USER_HEADER = ["學號", "姓名", "班級", "座號", "身分", "負責班級"]
+USER_WIDTHS = [14, 12, 10, 8, 10, 16]
+
+
+@router.get("/users/export")
+def export_users(role: str = "student", classes: str = "", _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """依身分（可再加班級，逗號分開）匯出帳號，格式跟匯入一樣，改好再匯入就能大量更新。不含密碼。"""
+    q = select(User)
+    if role in ROLE_NAMES:
+        q = q.where(User.role == role)
+    users = list(db.scalars(q.order_by(User.class_name, User.seat_no.is_(None), User.seat_no, User.username)))
+    want = {c.strip() for c in classes.split(",") if c.strip()}
+    if want:
+        users = [u for u in users if u.class_name in want or want & set(u.classes())]
+    rows = [[u.username, u.display_name, u.class_name, "" if u.seat_no is None else str(u.seat_no),
+             ROLE_NAMES.get(u.role, u.role), u.teacher_classes] for u in users]
+    label = ROLE_NAMES.get(role, "全部")
+    return _xlsx(
+        f"Type-C帳號-{label}.xlsx", USER_HEADER, rows,
+        [f"帳號匯出（{label}，共 {len(rows)} 個）",
+         "1. 可以直接修改姓名、班級、座號、負責班級，改好存檔後回到「帳號管理」按「匯入」，會依學號更新原本的帳號。",
+         "2. 學號是用來對應帳號的，請不要修改。新增的列會變成新帳號（預設密碼是學號）。",
+         "3. 「身分」也會照檔案更新，請不要隨便改。只想改學生，匯出時選「學生」就不會動到老師和管理者。",
+         "4. 從檔案刪掉某一列，不會刪除那個帳號；要刪除請在「帳號管理」勾選後刪除。",
+         "5. 密碼不會匯出，匯入也不會改到密碼。"],
+        USER_WIDTHS,
+    )
+
+
 @router.get("/users/template")
 def user_template(_: User = Depends(admin_user)):
     return _xlsx(
         "Type-C帳號匯入範本.xlsx",
-        ["學號", "姓名", "班級", "身分", "負責班級"],
-        [["110001", "王小明", "301", "學生", ""], ["110002", "李小華", "301", "學生", ""],
-         ["t301", "陳老師", "", "老師", "301,302"]],
+        USER_HEADER,
+        [["110001", "王小明", "301", "1", "學生", ""], ["110002", "李小華", "301", "2", "學生", ""],
+         ["t301", "陳老師", "", "", "老師", "301,302"]],
         ["帳號匯入說明",
          "1. 在「填這裡」工作表，一列一個帳號。第一列的欄位名稱不要改。範例的三列可以刪掉，或直接改成你的資料。",
          "2. 學號：學生的帳號。老師的帳號可以自己取，例如 t301。",
-         "3. 班級：學生所在的班級，例如 301。",
+         "3. 班級：學生所在的班級，例如 301。座號：學生的座號，可以空白（老師的「班級練習狀況」可以依座號排序）。",
          "4. 身分：學生、老師或管理者。空白就當作學生。",
          "5. 負責班級：只有老師要填，多個班級用逗號分開，例如 301,302。老師只看得到這些班級。",
          "6. 新帳號的預設密碼就是學號（老師就是帳號），第一次登入會要求改密碼。",
-         "7. 已經存在的學號會更新姓名和班級，升年級時重新匯入即可，寵物和紀錄都會保留。"],
-        [14, 12, 10, 10, 16],
+         "7. 已經存在的學號會更新姓名、班級和座號，升年級時重新匯入即可，寵物和紀錄都會保留。",
+         "8. 想大量修改現有帳號：在「帳號管理」選身分後按「匯出 Excel」，改好再匯入。"],
+        USER_WIDTHS,
     )

@@ -53,7 +53,8 @@ def students(class_name: str, user: User = Depends(staff_user), db: Session = De
     if user.role != "admin" and class_name not in user.classes():
         raise HTTPException(403, "你沒有這個班級的權限")
     studs = list(db.scalars(select(User).where(User.role == "student", User.class_name == class_name,
-                                               User.active.is_(True)).order_by(User.username)))
+                                               User.active.is_(True))
+                         .order_by(User.seat_no.is_(None), User.seat_no, User.username)))  # 依座號，沒座號的排最後
     ids = [s.id for s in studs]
     agg = {}
     if ids:
@@ -78,7 +79,7 @@ def students(class_name: str, user: User = Depends(staff_user), db: Session = De
         total = a["correct"] + a["wrong"]
         p = pet_info(s.pet)
         out.append({
-            "id": s.id, "username": s.username, "display_name": s.display_name,
+            "id": s.id, "username": s.username, "display_name": s.display_name, "seat_no": s.seat_no,
             "level": p["level"] if p else 0, "stage_name": p["stage_name"] if p else "尚未領養",
             "species_name": p["species_name"] if p else "", "xp": p["xp"] if p else 0,
             "total_correct": a["correct"], "accuracy": round(a["correct"] * 100 / total, 1) if total else None,
@@ -107,6 +108,7 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
                        "correct": total})
     return {
         "id": st.id, "username": st.username, "display_name": st.display_name, "class_name": st.class_name,
+        "seat_no": st.seat_no,
         "locked": st.locked, "must_change_password": st.must_change_password, "pet": pet_info(st.pet),
         "sessions": [{
             "started_at": to_local_str(s.started_at), "mode": MODE_NAMES.get(s.mode, s.mode),

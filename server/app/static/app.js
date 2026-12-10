@@ -105,10 +105,11 @@ async function renderClasses(selected) {
   if (!classes.length) { $app.innerHTML = `<div class="card">目前沒有可以查看的班級。${me.role === "admin" ? "請先到「帳號管理」匯入學生。" : "請請管理者幫你設定負責的班級。"}</div>`; return; }
   const cls = selected && classes.includes(selected) ? selected : classes[0];
   $app.innerHTML = `<h1>班級練習狀況</h1><div class="row" style="max-width:300px"><select id="cls">${classes.map((c) => `<option ${c === cls ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
-    <p class="muted">點欄位名稱可以排序，點一位學生可以看詳細紀錄。</p><div id="tbl" style="overflow:auto"></div>`;
+    <p class="muted">預設依座號排列。點欄位名稱可以排序，點一位學生可以看詳細紀錄。</p><div id="tbl" style="overflow:auto"></div>`;
   document.getElementById("cls").onchange = (e) => (location.hash = `#/classes/${encodeURIComponent(e.target.value)}`);
   const rows = await api(`/api/staff/students?class_name=${encodeURIComponent(cls)}`);
   sortableTable(document.getElementById("tbl"), [
+    { key: "seat_no", label: "座號", render: (r) => r.seat_no ?? "—" },
     { key: "username", label: "學號" },
     { key: "display_name", label: "姓名" },
     { key: "level", label: "等級", render: (r) => r.level ? `Lv.${r.level} ${esc(r.species_name)}（${esc(r.stage_name)}）` : `<span class="muted">尚未領養</span>` },
@@ -140,7 +141,7 @@ async function renderStudent(id) {
   const p = d.pet;
   const max = Math.max(1, ...d.weekly.map((w) => w.correct));
   $app.innerHTML = `<p><a href="#/classes/${encodeURIComponent(d.class_name)}">← 回到 ${esc(d.class_name)} 班</a></p>
-    <h1>${esc(d.display_name)}（${esc(d.username)}）</h1>
+    <h1>${d.seat_no ? `${d.seat_no} 號 ` : ""}${esc(d.display_name)}（${esc(d.username)}）</h1>
     <div class="card"><div class="stats">
       <div>寵物<b>${p ? `${esc(p.name)}・${esc(p.species_name)}` : "尚未領養"}</b></div>
       <div>等級<b>${p ? `Lv.${p.level}（${esc(p.stage_name)}）` : "—"}</b></div>
@@ -216,14 +217,16 @@ const ROLE = { student: "學生", teacher: "老師", admin: "管理者" };
 async function renderAccounts() {
   $app.innerHTML = `<h1>帳號管理</h1>
     <div class="card"><h2 style="margin-top:0">批次匯入學生</h2>
-      <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級</b>。已經存在的學號會更新姓名和班級（升年級時重新匯入即可）。新帳號的預設密碼就是學號。</p>
-      <div class="row"><a href="/api/admin/users/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
+      <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級、座號</b>（座號可以空白）。已經存在的學號會更新姓名、班級和座號（升年級時重新匯入即可）。新帳號的預設密碼就是學號。</p>
+      <p class="muted">大量修改現有帳號：選要匯出的身分後按「匯出 Excel」（有勾選下方的班級，就只匯出那些班級），改好再匯入。只選「學生」就不會動到老師和管理者。</p>
+      <div class="row"><a href="/api/admin/users/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><select id="xrole" style="width:auto"><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option><option value="all">全部身分</option></select><button type="button" class="gray" id="uexport">⬇ 匯出 Excel</button><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
     <div class="card"><h2 style="margin-top:0">新增一個帳號</h2>
       <form id="add" class="row">
         <div><label>帳號（學生用學號）</label><input name="username" required></div>
         <div><label>姓名</label><input name="display_name"></div>
         <div><label>身分</label><select name="role"><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option></select></div>
         <div><label>班級（學生）</label><input name="class_name" placeholder="例如 301"></div>
+        <div style="max-width:90px"><label>座號</label><input name="seat_no" type="number" min="1" max="999"></div>
         <div><label>負責班級（老師，用逗號分開）</label><input name="teacher_classes" placeholder="例如 301,302"></div>
         <button>新增</button></form><div class="error" id="adderr"></div></div>
     <h2>所有帳號</h2>
@@ -254,7 +257,7 @@ async function renderAccounts() {
       { label: `<input type="checkbox" id="pick-all" title="全選（目前篩選出來的）">`, render: (u) => `<input type="checkbox" data-pick="${u.id}" ${picked.has(u.id) ? "checked" : ""}>` },
       { key: "username", label: "帳號" }, { key: "display_name", label: "姓名" },
       { key: "role", label: "身分", render: (u) => ROLE[u.role] },
-      { key: "class_name", label: "班級" }, { key: "teacher_classes", label: "負責班級" },
+      { key: "class_name", label: "班級" }, { key: "seat_no", label: "座號", render: (u) => u.seat_no ?? "" }, { key: "teacher_classes", label: "負責班級" },
       { label: "狀態", render: (u) => !u.active ? `<span class="tag">停用</span>` : u.locked ? `<span class="tag warn">鎖定</span>` : u.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
       { label: "", render: (u) => `<button class="small gray" data-edit="${u.id}">編輯</button> <button class="small" data-reset="${u.id}">重設密碼</button>` },
     ], shown);
@@ -295,6 +298,10 @@ async function renderAccounts() {
     } catch (err) { toast(err.message); }
   };
   document.getElementById("frole").onchange = draw; document.getElementById("fq").oninput = draw; draw();
+  document.getElementById("uexport").onclick = () => {
+    const role = document.getElementById("xrole").value;
+    location.href = `/api/admin/users/export?role=${role}&classes=${encodeURIComponent([...chosen].join(","))}`;
+  };
   document.getElementById("add").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/admin/users", { json: Object.fromEntries(new FormData(e.target)) }); toast("已新增，預設密碼是帳號本身"); renderAccounts(); }
@@ -319,6 +326,7 @@ function editUser(u) {
     <label>姓名</label><input name="display_name" value="${esc(u.display_name)}">
     <label>身分</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === u.role ? "selected" : ""}>${v}</option>`).join("")}</select>
     <label>班級（學生）</label><input name="class_name" value="${esc(u.class_name)}">
+    <label>座號</label><input name="seat_no" type="number" min="1" max="999" value="${u.seat_no ?? ""}">
     <label>負責班級（老師，用逗號分開）</label><input name="teacher_classes" value="${esc(u.teacher_classes)}">
     <label><input type="checkbox" name="active" ${u.active ? "checked" : ""} style="width:auto"> 帳號啟用中（取消勾選＝停用，例如畢業或轉學）</label>
     <div class="error" id="err"></div><button>儲存</button></form></div>`;
