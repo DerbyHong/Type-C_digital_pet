@@ -68,7 +68,7 @@ header.top #who { flex: 1; }
 @keyframes bump { 50% { transform: scale(1.25); } }
 .warn-bar { background: #ffe0d6; color: #a33a22; text-align: center; padding: 10px; font-size: 18px; font-weight: bold; }
 #p-body { padding: 20px; max-width: 1100px; margin: 0 auto; }
-.target { background: #fff; border-radius: 16px; padding: 20px 24px; font-size: 32px; line-height: 2.2; letter-spacing: 2px; user-select: none; box-shadow: 0 2px 0 #ead9bf; }
+.target { max-height: 330px; overflow-y: auto; overflow-x: hidden; position: relative; background: #fff; border-radius: 16px; padding: 20px 24px; font-size: 32px; line-height: 2.2; letter-spacing: 2px; user-select: none; box-shadow: 0 2px 0 #ead9bf; }
 .target .ch { display: inline-block; position: relative; min-width: 1em; text-align: center; border-radius: 6px; }
 .target .ch .zy { position: absolute; left: 0; right: 0; top: -1.1em; font-size: 13px; line-height: 1; color: #8b7f72; letter-spacing: 0; }
 .target.zy-mode { line-height: 2.6; letter-spacing: 0; }
@@ -147,3 +147,17 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #hide-pet { margin-top: 10px; }
 .text-list button.done { background: #f1f8ec; }
 .done-tag { font-size: 12px; font-weight: normal; color: #3d8b37; margin-left: 4px; white-space: nowrap; }
+
+/* 寵物相簿：每隻一列，右邊「叫出來」 */
+.album-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.album-row span { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.album-row small { color: #8b7f72; font-size: 13px; }
+.album-row button { padding: 4px 10px; font-size: 14px; }
+
+/* 換毛色 */
+.color-box { margin-top: 12px; }
+.color-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.color-choices button { display: flex; flex-direction: column; align-items: center; padding: 4px 6px; background: #fff; border: 2px solid #ead9bf; border-radius: 10px; color: #3b2a20; width: auto; margin: 0; }
+.color-choices button.selected { border-color: #e8862e; background: #fff1d6; }
+.color-choices canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.color-choices small { font-size: 12px; }

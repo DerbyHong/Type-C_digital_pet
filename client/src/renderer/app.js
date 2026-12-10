@@ -32,17 +32,17 @@ api.on("state", (s) => {
   const wasLoggedIn = !!(state.user);
   state = s; updatePending();
   // 登出（從寵物選單、工作列或首頁按鈕）時，練習視窗也要回到登入畫面
-  if (wasLoggedIn && !s.user) { leavePractice(); route(); return; }
+  if (wasLoggedIn && !s.user) { leavePractice(); textsCache = {}; route(); return; }
   // 寵物被管理者刪除了：回到選寵物畫面
   if (s.user && !s.user.pet && !current && !adopting) { route(); return; }
   // 不在練習中：文章清單下次重新向伺服器拿（老師在後台改了注音、上架新文章，打開練習視窗就看得到）
-  if (!current) textsCache = {};
+  if (!current) textsStale = true;
   if ($("#s-home").classList.contains("active")) renderHome();
 });
 function leavePractice() {
   if (current) { clearInterval(current.clock); current.finished = true; current = null; }
   $("#rest").hidden = true;
-  textsCache = {};
+  textsStale = true;
 }
 function updatePending() {
   const el = $("#pending");
@@ -233,8 +233,39 @@ function renderUnlocks(p) {
   $("#adopt-btn").hidden = !T.unlocked(p, "adopt");
   const album = state.user.album || [];
   $("#album").hidden = !album.length;
-  $("#album").innerHTML = `<b>📖 寵物相簿</b><br>${album.map((a, i) => `<canvas width="48" height="48" data-i="${i}"></canvas> ${esc(a.name)}（${esc(a.species_name)}）`).join("<br>")}`;
-  $$("#album canvas").forEach((c) => drawPet(c, album[+c.dataset.i].species, "adult", "idle"));
+  // 相簿裡的寵物可以「叫出來」跟桌面上的交換（桌面上一次一隻，飼料只會餵給桌面上那隻）
+  $("#album").innerHTML = `<b>📖 寵物相簿</b><small class="muted">　按「叫出來」可以跟桌面上的寵物交換</small>${album.map((a, i) => `<div class="album-row"><canvas width="48" height="48" data-i="${i}"></canvas><span>${esc(a.name)}<small>${esc(a.species_name)}・${a.hatched ? `Lv.${a.level}` : "蛋"}</small></span><button class="small" data-swap="${a.id}">叫出來</button></div>`).join("")}`;
+  $$("#album canvas").forEach((c) => { const a = album[+c.dataset.i]; drawPet(c, petSkin(a), a.stage || "adult", "idle"); });
+  $$("#album [data-swap]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const res = await api.invoke("swap-pet", +b.dataset.swap);
+      state.user.pet = res.pet; state.user.album = res.album;
+      api.invoke("pet-say", { text: `我是${res.pet.name}，我回來了！`, mood: "happy" });
+      renderHome();
+    } catch (err) { b.disabled = false; alert(err.message); }
+  }));
+}
+
+// 換毛色：孵化後隨時可以換（原色＋ assets/pets/colors.js 裡這種寵物的顏色）
+function renderColors(p) {
+  const colors = (window.PET_COLORS || {})[p.species] || [];
+  const box = $("#color-box");
+  box.hidden = !T.unlocked(p, "color") || !colors.length;
+  if (box.hidden) return;
+  const all = [{ id: "", name: "原色", swatch: "" }, ...colors];
+  $("#color-choices").innerHTML = all.map((c) => `<button data-color="${c.id}" class="${(p.color || "") === c.id ? "selected" : ""}" title="${esc(c.name)}"><canvas width="40" height="40"></canvas><small>${esc(c.name)}</small></button>`).join("");
+  $$("#color-choices button").forEach((b) => {
+    drawPet($("canvas", b), b.dataset.color ? `${p.species}@${b.dataset.color}` : p.species, p.stage, "idle");
+    b.onclick = async () => {
+      if ((p.color || "") === b.dataset.color) return;
+      try {
+        const pet = await api.invoke("set-color", b.dataset.color);
+        state.user.pet = pet;
+        renderHome();
+      } catch (err) { alert(err.message); }
+    };
+  });
 }
 
 // ---------- 首頁 ----------
@@ -245,13 +276,15 @@ const MODES = {
   en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按。適合剛開始練習（經驗值一半）" },
     { id: "text", name: "文字輸入模式", desc: "照著文章打出英文句子。經驗值比較多！" }],
 };
-let textsCache = {};
+// 文章清單：先用手上的舊清單馬上畫出來，同時在背景向伺服器拿新的，有變才重畫（不會閃一下「載入中…」）
+let textsCache = {}, textsStale = false, textsFetching = {};
 
 function renderHome() {
   const u = state.user; if (!u || !u.pet) return;
   const p = u.pet;
   $("#who").textContent = `${u.display_name || ""}（${u.username}）${u.class_name ? "・" + u.class_name + " 班" : ""}`;
-  drawPet($("#home-pet"), p.species, petVisualStage(p), "idle");
+  drawPet($("#home-pet"), petSkin(p), petVisualStage(p), "idle");
+  renderColors(p);
   $("#pet-name").textContent = p.name;
   $("#pet-stage").textContent = p.stage === "egg" ? `${p.species_name}的蛋` : `${p.species_name}・${p.stage_name}・Lv.${p.level}`;
   if (p.level_xp_next == null) { // 滿級
@@ -290,19 +323,30 @@ function renderChoices() {
 async function renderTexts() {
   const list = $("#text-list");
   const lang = choice.lang;
-  if (!textsCache[lang]) {
-    list.innerHTML = `<p class="muted">載入中…</p>`;
-    try { textsCache[lang] = await api.invoke("texts", lang); }
-    catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; return; }
+  if (textsStale) { textsStale = false; for (const k of Object.keys(textsCache)) textsCache[k].stale = true; }
+  let entry = textsCache[lang];
+  if (!entry) {
+    list.innerHTML = `<p class="muted">載入中…</p>`; list._html = null;
+    let texts; // 先放到區域變數：等待伺服器回應時，textsCache 可能被換掉
+    try { texts = await api.invoke("texts", lang); }
+    catch (err) { list.innerHTML = `<p class="error">${esc(err.message)}</p>`; list._html = null; return; }
+    entry = textsCache[lang] = { texts, json: JSON.stringify(texts) };
+  } else if (entry.stale && !textsFetching[lang]) {
+    entry.stale = false; textsFetching[lang] = true;
+    api.invoke("texts", lang).then((texts) => {
+      const json = JSON.stringify(texts);
+      if (json !== entry.json) { textsCache[lang] = { texts, json }; if (choice.lang === lang) renderTexts(); }
+    }).catch(() => {}).finally(() => { textsFetching[lang] = false; });
   }
+  const texts = entry.texts;
   if (lang !== choice.lang) return;
-  const texts = textsCache[lang];
   // 已經選好的文章換成剛拿到的最新版本（後台可能改過注音）；被下架了就取消選擇
   if (choice.text) choice.text = texts.find((t) => t.id === choice.text.id) || null;
   // 已經完整打完過的文章標「已完成」（看目前選的模式；還沒選模式就看任何模式）
   const doneIn = (t) => (t.completed_modes || []).some((m) => !choice.mode || m === choice.mode);
-  list.innerHTML = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
+  const html = texts.length ? texts.map((t) => `<button data-id="${t.id}" class="${choice.text && choice.text.id === t.id ? "selected" : ""}${doneIn(t) ? " done" : ""}"><b>${esc(t.title)}${doneIn(t) ? ` <span class="done-tag">✅ 已完成</span>` : ""}</b><small>${esc(t.author)}・${t.grade_min}～${t.grade_max} 年級・${t.units} ${lang === "en" ? "個單字" : "字"}</small></button>`).join("")
     : `<p class="muted">老師還沒有放文章喔</p>`;
+  if (list._html !== html) { list.innerHTML = html; list._html = html; } // 內容一樣就不重畫
   $$("#text-list button").forEach((b) => (b.onclick = () => { choice.text = texts.find((t) => t.id === +b.dataset.id); renderTexts(); }));
   $("#start").disabled = !(choice.mode && choice.text);
 }
@@ -370,8 +414,30 @@ function startPractice(text, mode) {
     $("#p-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   }, 500);
   show("practice");
+  fitPractice();
   api.invoke("pet-say", { text: "加油！我在旁邊幫你打氣！", mood: "happy" });
 }
+
+// 文章太長時，文章框只顯示幾行、可以捲動：打到哪裡就自動捲到哪裡
+function keepCurVisible() {
+  const t = $("#target"), c = t && t.querySelector(".cur");
+  if (!c || t.scrollHeight <= t.clientHeight) return;
+  const top = c.offsetTop, pad = 40; // .target 是 position: relative，offsetTop 就是在框裡的位置
+  if (top - pad < t.scrollTop) t.scrollTop = Math.max(0, top - pad);
+  else if (top + c.offsetHeight + pad > t.scrollTop + t.clientHeight) t.scrollTop = top + c.offsetHeight + pad - t.clientHeight;
+}
+// 練習畫面比視窗高（螢幕比較小、有工作列、Windows 顯示比例 125%）時，整個縮小到放得下，鍵盤才不會被切掉
+function fitPractice() {
+  const body = $("#p-body");
+  if (!body || !$("#s-practice").classList.contains("active")) return;
+  body.style.zoom = 1;
+  window.scrollTo(0, 0); // 從首頁捲下來進入練習時，先捲回最上面再量
+  const avail = window.innerHeight - body.getBoundingClientRect().top;
+  const need = body.scrollHeight;
+  body.style.zoom = need > avail ? Math.max(0.5, (avail - 4) / need).toFixed(3) : 1;
+  keepCurVisible();
+}
+window.addEventListener("resize", fitPractice);
 
 function updateCounters() {
   const p = state.user && state.user.pet;
@@ -415,6 +481,7 @@ function drawZhuyin(wrongCode) {
     const i = +el.dataset.i; const r = d.results[i];
     el.className = "ch" + (r === true ? " ok" : r === false ? " bad" : "") + (!d.done && d.current.idx === i ? " cur" : "");
   });
+  keepCurVisible();
   if (d.done) return;
   const it = d.current;
   $("#big-char").textContent = it.char;
@@ -439,6 +506,7 @@ function drawLetter(wrongCode) {
     const i = +el.dataset.i;
     el.className = "ch" + (i < d.pos ? (current.letterBad.has(i) ? " bad" : " ok") : "") + (i === d.pos ? " cur" : "");
   });
+  keepCurVisible();
   if (!d.done) highlightKey(LETTER_CODE(d.expected), wrongCode);
 }
 
@@ -510,6 +578,7 @@ function setupText(body) {
     r.marks.forEach((m, i) => { if (els[i]) els[i].className = (zh ? "ch" : "word") + (m === true ? " ok" : m === false ? " bad" : ""); });
     const next = r.marks.indexOf(null);
     if (next >= 0 && els[next]) els[next].classList.add("cur");
+    keepCurVisible();
     updateCounters();
     if (r.complete) { current.completed = true; finishPractice(); }
   }
@@ -536,7 +605,7 @@ async function finishPractice() {
   let res;
   try { res = await api.invoke("submit-practice", payload); }
   catch (err) { res = { error: err.message }; }
-  textsCache = {}; // 重新拿文章列表，才會標出剛打完的「已完成」
+  textsStale = true; // 重新拿文章列表，才會標出剛打完的「已完成」
   showResult(c, duration, res, before);
 }
 

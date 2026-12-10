@@ -18,6 +18,7 @@ HATCH_XP = 20
 
 # 最高等級（滿級之後經驗值照樣累積，但等級不再增加）
 MAX_LEVEL = 15
+COLOR_LEVEL = 5  # 換毛色在幾級解鎖（跟學生端 shared/unlocks.js 一樣）
 
 # 成長階段：每 5 級進化一次。蛋孵化後是 Lv1 幼年期，Lv6 成長期，Lv11 成熟期，Lv15 滿級
 STAGES = [("baby", 1), ("teen", 6), ("adult", 11)]
@@ -51,8 +52,14 @@ def stage_for(level: int, hatched: bool) -> str:
 
 
 def album_info(user) -> list[dict]:
-    return [{"species": a.species, "species_name": SPECIES.get(a.species, a.species), "name": a.name,
-             "xp": a.xp, "graduated_at": a.graduated_at.isoformat()} for a in user.album]
+    out = []
+    for a in user.album:
+        level = level_from_xp(a.xp)
+        stage = stage_for(level, a.hatched)
+        out.append({"id": a.id, "species": a.species, "species_name": SPECIES.get(a.species, a.species), "name": a.name,
+                    "xp": a.xp, "level": level, "hatched": a.hatched, "color": a.color or "", "stage": stage, "stage_name": STAGE_NAMES[stage],
+                    "graduated_at": a.graduated_at.isoformat()})
+    return out
 
 
 def pet_info(pet) -> dict | None:
@@ -76,6 +83,7 @@ def pet_info(pet) -> dict | None:
         "hatch_xp": HATCH_XP,
         "max_level": MAX_LEVEL,
         "food": pet.food or 0,
+        "color": pet.color or "",
     }
 
 

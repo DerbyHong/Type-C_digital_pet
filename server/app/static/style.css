@@ -57,3 +57,10 @@ tr:hover td { background: #fffaf0; }
 .xptable table { max-width: 520px; }
 .xptable tr.cur td { background: #ffe9b8; font-weight: bold; }
 .small { font-size: 13px; }
+
+/* 帳號管理：班級篩選 */
+.classpick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid #d9c9b0; border-radius: 14px; background: #fff; cursor: pointer; font-size: 14px; margin: 0; }
+.chip input { width: auto; margin: 0; }
+.chip:has(input:checked) { background: #fde3c4; border-color: #e8862e; }
+caption { text-align: left; padding: 4px 0; }

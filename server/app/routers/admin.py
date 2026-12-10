@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..backup import make_backup
 from ..db import get_db
 from ..game import HATCH_XP, MAX_LEVEL, pet_info, text_units, xp_for_level
 from .. import quests as Q
@@ -109,6 +110,22 @@ class PetTestIn(BaseModel):
     level: int | None = Field(default=None, ge=0, le=MAX_LEVEL)  # 0 = 變回蛋
     xp: int | None = Field(default=None, ge=0, le=1_000_000)
     add_food: int | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+
+
+class IdsIn(BaseModel):
+    ids: list[int]
+
+
+@router.post("/users/delete-bulk")
+def delete_users_bulk(body: IdsIn, me: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """一次刪除很多帳號（連同寵物、練習紀錄、限時任務）。刪除前會先備份資料庫；不能刪除自己。"""
+    ids = {i for i in body.ids if i != me.id}
+    users = list(db.scalars(select(User).where(User.id.in_(ids)))) if ids else []
+    backup = make_backup("before-delete-users") if users else None
+    for u in users:
+        db.delete(u)
+    db.commit()
+    return {"deleted": len(users), "skipped_self": me.id in body.ids, "backup": backup.name if backup else None}
 
 
 @router.post("/users/{user_id}/pet-test")

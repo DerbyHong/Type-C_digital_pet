@@ -18,8 +18,11 @@
   }
 
   // stage 可以是 "egg"、"egg-crack1"～"egg-crack3"、"baby"、"teen"、"adult"
+  // species 可以帶毛色："dog@sky" → assets/pets/dog/colors/sky/…（圖由 tools/make_pet_colors.py 產生）
   function spritePath(species, stage, action) {
-    const folder = stage === "egg" ? "egg" : stage.startsWith("egg-") ? `egg/${stage.slice(4)}` : `${species}/${stage}`;
+    const [sp, color] = species.split("@");
+    const base = color ? `${sp}/colors/${color}` : sp;
+    const folder = stage === "egg" ? "egg" : stage.startsWith("egg-") ? `egg/${stage.slice(4)}` : `${base}/${stage}`;
     return `../../assets/pets/${folder}/${action}.png`;
   }
 
@@ -73,12 +76,13 @@
       if (key === this.key) return;
       this.key = key;
       let img = await load(spritePath(species, stage, action));
+      if (!img && species.includes("@")) img = await load(spritePath(species.split("@")[0], stage, action)); // 沒有這個毛色的圖就用原色
       if (!img && action !== "idle") img = await load(spritePath(species, stage, "idle")); // 沒有這個動作就用待機
       if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
       if (this.key !== key) return;
       this.img = img; this.frame = 0;
       // 實際用到的動作（沒有這個動作的圖時，會改用待機）：配件位置要照它來放
-      this.species = species; this.stage = stage;
+      this.species = species.split("@")[0]; this.stage = stage;
       this.action = img && img.src.endsWith(`/${action}.png`) ? action : "idle";
       this.box = img ? contentBox(img) : { top: 0, bottom: 1, headX: 0.5 };
       this.contentTop = this.box.top;
@@ -102,6 +106,10 @@
     }
   }
 
+  /** 畫寵物用的 species（有換毛色就加上 @顏色）。 */
+  const skin = (p) => (p.color ? `${p.species}@${p.color}` : p.species);
+
   window.SpritePlayer = SpritePlayer;
+  window.petSkin = skin;
   window.petVisualStage = visualStage;
 })();
