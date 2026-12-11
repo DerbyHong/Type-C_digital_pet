@@ -32,6 +32,7 @@ SORTED = '已整理'
 # 河豚身體比較圓、開心時會鼓成約 1.6 倍的球，身高設小一點才放得進 64px 格子
 FLOAT_H = {'pufferfish': {'baby': 24, 'teen': 30, 'adult': 36}}
 # 這些動作直接用待機的放大倍率（ChatGPT 畫的大小本來就一致；企鵝睡覺是坐著睡，用寬度對齊會變太大）
+SLEEP_SHRINK = {'pufferfish': 0.85}   # 河豚睡覺時縮小一點
 SAME_SCALE = {'pufferfish': ('walk', 'happy', 'sleep'), 'penguin': ('sleep',)}
 
 # 舊檔名 → 內部鍵（species/stage/action，設計稿 action = design）
@@ -263,8 +264,11 @@ def build(src_by_key):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
             same = SAME_SCALE.get(sp, ()) if idle_scale else ()
-            for a in same:   # 河豚鼓成球、縮小睡覺的大小變化會保留
-                if g(a): src = load(g(a)); out[f'{sp}/{st}/{a}.png'] = place(quads(src), idle_scale, thr=0.004, rows=sheet_rows(src))
+            for a in same:   # 同一張圖裡的大小變化（河豚鼓成球）會保留；每張圖用第 1 格（正常大小）對齊身高
+                if g(a):
+                    src = load(g(a)); q = quads(src)
+                    sc = scale_for(q[0], H * SLEEP_SHRINK.get(sp, 1) if a == 'sleep' else H) if sp in FLOAT_H else idle_scale
+                    out[f'{sp}/{st}/{a}.png'] = place(q, sc, thr=0.004, rows=sheet_rows(src))
             for a in ('walk', 'happy'):
                 if a in same: continue
                 if g(a):
