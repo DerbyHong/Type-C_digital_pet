@@ -7,6 +7,7 @@ from .. import config
 from ..db import get_db
 from ..game import album_info, pet_info
 from ..models import User
+from .. import shop
 from ..security import (HINT_QUESTIONS, check_secret, current_user, hash_secret, make_token,
                         normalize_answer)
 
@@ -25,7 +26,16 @@ def user_payload(user: User) -> dict:
         "has_hint": user.hint_question_id is not None,
         "pet": pet_info(user.pet),
         "album": album_info(user),
+        "coins": user.coins or 0,
+        "owned": owned_items(user),
     }
+
+
+def owned_items(user: User) -> list[str]:
+    """商店買過的東西（學生端用來顯示可以用的背景）。"""
+    from sqlalchemy.orm import object_session
+    db = object_session(user)
+    return shop.owned(db, user) if db else []
 
 
 class LoginIn(BaseModel):

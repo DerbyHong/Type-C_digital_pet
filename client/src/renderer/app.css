@@ -133,6 +133,12 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #s-practice.bg-grass { background: url(../../assets/backgrounds/grass.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-stars { background: url(../../assets/backgrounds/stars.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-stars .finger { color: #fff; }
+/* 商店買的背景 */
+#s-practice.bg-nightmarket { background: url(../../assets/backgrounds/nightmarket.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-hotspring { background: url(../../assets/backgrounds/hotspring.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-snow { background: url(../../assets/backgrounds/snow.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-beach { background: url(../../assets/backgrounds/beach.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-nightmarket .finger { color: #fff; }
 .quest-box { margin-top: 12px; text-align: left; font-size: 14px; background: #eaf4ff; border-radius: 14px; padding: 8px 12px; }
 .quest-box .qhead { margin: 2px 0 6px; font-weight: bold; }
 .quest { border-top: 1px dashed #b9cde4; padding: 6px 0; }
@@ -161,3 +167,24 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .color-choices button.selected { border-color: #e8862e; background: #fff1d6; }
 .color-choices canvas { width: 40px; height: 40px; image-rendering: pixelated; }
 .color-choices small { font-size: 12px; }
+
+/* 金幣、商店 */
+.coin-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; background: #fff3c4; border-radius: 14px; padding: 6px 10px; font-size: 16px; }
+.coin-box button { padding: 4px 12px; font-size: 15px; }
+.coins-big { background: #ffcf4d; color: #3b2a20; border-radius: 12px; padding: 2px 14px; font-size: 20px; }
+#s-shop header .ghost { margin-left: auto; }
+.shop { max-width: 1000px; margin: 0 auto; padding: 8px 24px 40px; }
+.shop h2 { margin: 20px 0 4px; }
+.shop .small { font-size: 15px; margin: 0 0 10px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+.shop-item { background: #fff; border-radius: 16px; padding: 14px; text-align: center; box-shadow: 0 2px 0 #ead9bf, 0 4px 16px rgba(59,42,32,.08); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.shop-item canvas { image-rendering: pixelated; }
+.shop-item img.bg-thumb { width: 100%; aspect-ratio: 16 / 10; border-radius: 10px; image-rendering: pixelated; object-fit: cover; }
+.shop-item b { font-size: 20px; }
+.shop-item small { color: #8b7f72; font-size: 14px; min-height: 2.4em; }
+.shop-item .price { font-weight: bold; color: #b9661f; }
+.shop-item button { width: 100%; }
+.shop-item.owned { background: #f1f8ec; }
+.shop-item .need { font-size: 13px; color: #8b7f72; }
+.shop-msg { background: #e6f5df; border: 2px solid #8cc47a; color: #2f6a24; border-radius: 12px; padding: 10px 14px; font-weight: bold; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.shop-msg button { padding: 6px 14px; font-size: 16px; }

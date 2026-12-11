@@ -12,7 +12,7 @@ from ..backup import make_backup
 from ..db import get_db
 from ..game import HATCH_XP, MAX_LEVEL, pet_info, text_units, xp_for_level
 from .. import quests as Q
-from ..models import Quest, Text_, User
+from ..models import Purchase, Quest, Text_, User
 from ..security import admin_user, hash_secret
 from ..zhuyin import annotate
 from .staff import reset_password
@@ -168,8 +168,26 @@ def delete_pet(user_id: int, _: User = Depends(admin_user), db: Session = Depend
     if u.pet:
         db.delete(u.pet)
     u.album.clear()
+    # 商店買的寵物也在相簿裡一起刪掉了，購買紀錄也拿掉（金幣不退，背景保留）
+    for p in db.scalars(select(Purchase).where(Purchase.user_id == u.id, Purchase.item_id.like("pet-%"))):
+        db.delete(p)
     db.commit()
     return {"ok": True}
+
+
+class CoinsIn(BaseModel):
+    add: int = Field(ge=-1_000_000, le=1_000_000)
+
+
+@router.post("/users/{user_id}/coins")
+def coins_test(user_id: int, body: CoinsIn, _: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """測試工具：增加（負數是減少）金幣，最少減到 0。"""
+    u = db.get(User, user_id)
+    if not u:
+        raise HTTPException(404, "找不到這個帳號")
+    u.coins = max(0, (u.coins or 0) + body.add)
+    db.commit()
+    return {"coins": u.coins}
 
 
 @router.post("/users/{user_id}/quest-test")

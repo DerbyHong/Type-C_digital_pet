@@ -25,6 +25,8 @@ def migrate():
         ucols = {row[1] for row in conn.execute(text("PRAGMA table_info(users)"))}
         if ucols and "seat_no" not in ucols:
             conn.execute(text("ALTER TABLE users ADD COLUMN seat_no INTEGER"))
+        if ucols and "coins" not in ucols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN coins INTEGER NOT NULL DEFAULT 0"))
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(pets)"))}
         if "food" not in cols:
             conn.execute(text("ALTER TABLE pets ADD COLUMN food INTEGER NOT NULL DEFAULT 0"))

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import config
+from .. import config, shop
 from ..db import get_db
 from ..game import pet_info
 from ..models import PracticeSession, User, now
@@ -81,7 +81,7 @@ def students(class_name: str, user: User = Depends(staff_user), db: Session = De
         out.append({
             "id": s.id, "username": s.username, "display_name": s.display_name, "seat_no": s.seat_no,
             "level": p["level"] if p else 0, "stage_name": p["stage_name"] if p else "尚未領養",
-            "species_name": p["species_name"] if p else "", "xp": p["xp"] if p else 0,
+            "species_name": p["species_name"] if p else "", "xp": p["xp"] if p else 0, "coins": s.coins or 0,
             "total_correct": a["correct"], "accuracy": round(a["correct"] * 100 / total, 1) if total else None,
             "week_minutes": round((week.get(s.id) or 0) / 60, 1), "last_practice": to_local_str(a["last"]),
             "sessions": a["count"], "flags": flags.get(s.id, 0), "locked": s.locked,
@@ -110,6 +110,7 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
         "id": st.id, "username": st.username, "display_name": st.display_name, "class_name": st.class_name,
         "seat_no": st.seat_no,
         "locked": st.locked, "must_change_password": st.must_change_password, "pet": pet_info(st.pet),
+        "coins": st.coins or 0, "owned": [shop.BY_ID[i]["name"] for i in shop.owned(db, st) if i in shop.BY_ID],
         "sessions": [{
             "started_at": to_local_str(s.started_at), "mode": MODE_NAMES.get(s.mode, s.mode),
             "language": "英文" if s.language == "en" else "中文", "title": s.text_title,

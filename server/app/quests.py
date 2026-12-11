@@ -2,7 +2,7 @@
 - 每天最多出現 1 個新任務，每人最多同時累積 3 個。
 - 任務出現後 14 天沒完成就過期消失。
 - 同一個任務不會重複出現（全部都出現過以後，才從最久以前出現過的開始重來）。
-- 完成後得到飼料。
+- 完成後得到飼料和金幣（金幣數量 coins，沒寫就是 COINS_DEFAULT）。
 """
 import math
 from datetime import timedelta
@@ -15,16 +15,17 @@ from .models import Quest, User, now
 MAX_ACTIVE = 3
 EXPIRE_DAYS = 14
 NEW_EVERY = timedelta(days=1)
+COINS_DEFAULT = 10
 
 # kind：typing 打字、finger 指法挑戰、mouse 滑鼠任務、keyboard 鍵盤知識、care 關心寵物
 # event：學生端回報的動作（pet 摸摸、drag 拖曳、menu 右鍵選單、sleep 哄睡、wake 叫醒）；feed 是伺服器自己算
 # needs_pet：要孵化後才能做
 CATALOG = [
-    {"id": "type100", "kind": "typing", "title": "打對 100 個字", "desc": "用任何模式練習，累積打對 100 個字（英文算單字）。", "target": 100, "reward": 30},
-    {"id": "zhuyin_full", "kind": "finger", "title": "指法挑戰：注音模式打完一篇", "desc": "用注音輸入模式把一篇中文完整打完。", "reward": 30},
-    {"id": "text_full", "kind": "finger", "title": "指法挑戰：文字模式打完一篇", "desc": "用文字輸入模式（微軟注音）把一篇中文完整打完。", "reward": 30},
-    {"id": "letter_full", "kind": "finger", "title": "指法挑戰：字母模式打完一篇", "desc": "用字母輸入模式把一篇英文完整打完。", "reward": 30},
-    {"id": "accuracy95", "kind": "finger", "title": "指法挑戰：準確率 95%", "desc": "完成一次至少 20 個字的練習，準確率達到 95% 以上。", "reward": 30},
+    {"id": "type100", "kind": "typing", "title": "打對 100 個字", "desc": "用任何模式練習，累積打對 100 個字（英文算單字）。", "target": 100, "reward": 30, "coins": 20},
+    {"id": "zhuyin_full", "kind": "finger", "title": "指法挑戰：注音模式打完一篇", "desc": "用注音輸入模式把一篇中文完整打完。", "reward": 30, "coins": 20},
+    {"id": "text_full", "kind": "finger", "title": "指法挑戰：文字模式打完一篇", "desc": "用文字輸入模式（微軟注音）把一篇中文完整打完。", "reward": 30, "coins": 20},
+    {"id": "letter_full", "kind": "finger", "title": "指法挑戰：字母模式打完一篇", "desc": "用字母輸入模式把一篇英文完整打完。", "reward": 30, "coins": 20},
+    {"id": "accuracy95", "kind": "finger", "title": "指法挑戰：準確率 95%", "desc": "完成一次至少 20 個字的練習，準確率達到 95% 以上。", "reward": 30, "coins": 20},
     {"id": "mouse_rub", "kind": "mouse", "title": "滑鼠任務：摸摸寵物 3 次", "desc": "滑鼠移到寵物身上，左右來回移動就是摸摸牠。", "target": 3, "event": "pet", "reward": 15},
     {"id": "mouse_drag", "kind": "mouse", "title": "滑鼠任務：幫寵物搬家", "desc": "按住滑鼠左鍵，把桌面上的寵物拖到新的位置再放開。", "event": "drag", "reward": 15},
     {"id": "mouse_menu", "kind": "mouse", "title": "滑鼠任務：打開寵物選單", "desc": "在寵物身上按一下滑鼠右鍵。", "event": "menu", "reward": 15},
@@ -59,7 +60,7 @@ def quest_info(q: Quest) -> dict:
     days_left = max(0, math.ceil((q.expires_at - now()).total_seconds() / 86400))
     out = {"id": q.id, "template": q.template, "kind": t.get("kind"), "kind_name": KIND_NAMES.get(t.get("kind"), ""),
            "title": t.get("title", q.template), "desc": t.get("desc", ""), "progress": q.progress, "target": q.target,
-           "reward": t.get("reward", 0), "event": t.get("event"), "status": q.status, "expires_at": q.expires_at.isoformat(), "days_left": days_left}
+           "reward": t.get("reward", 0), "coins": t.get("coins", COINS_DEFAULT), "event": t.get("event"), "status": q.status, "expires_at": q.expires_at.isoformat(), "days_left": days_left}
     if "question" in t:
         out["question"] = t["question"]
         out["options"] = t["options"]
@@ -122,10 +123,13 @@ def _complete(q: Quest, user: User) -> dict:
     q.status = "done"
     q.progress = q.target
     q.done_at = now()
-    reward = BY_ID.get(q.template, {}).get("reward", 0)
+    t = BY_ID.get(q.template, {})
+    reward = t.get("reward", 0)
+    coins = t.get("coins", COINS_DEFAULT)
     if user.pet:
         user.pet.food = (user.pet.food or 0) + reward
-    return {"title": BY_ID.get(q.template, {}).get("title", q.template), "reward": reward}
+    user.coins = (user.coins or 0) + coins
+    return {"title": t.get("title", q.template), "reward": reward, "coins": coins}
 
 
 def advance(db: Session, user: User, match, amount: int = 1) -> list[dict]:
