@@ -12,7 +12,8 @@
 3. 認出來的新圖會複製一份到「美術素材/已整理/<代號>.png」，下次就固定了。
 
 轉換規則：
-- 每格 64×64（畫布 128 像素剛好放大 2 倍），透明背景，貼底置中。
+- 每格 128×128（v0.7.1 起兩倍解析度；寵物畫布 128 像素剛好 1:1），透明背景，貼底置中。
+  下面的身高、位移等數字都是用以前 64 格的單位寫的，程式會自動乘上 K = 格子大小 / 64。
 - 大圖用「每格取最多的顏色」縮成真像素，外框深色優先，避免外框斷掉。
 - 某階段沒有待機/開心的動作表、但有設計稿時：用設計稿自動做待機（上下起伏）和開心（小跳）。
 - 蛋：初始圖做待機/開心/睡覺；裂痕 1～3 優先用 E1～E3 的圖，沒有的話用舊的孵化動畫表前 3 格。
@@ -25,12 +26,13 @@ from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DARK = float(os.environ.get('DARK', 0.5))
-F = int(os.environ.get("FRAME", 64))
-H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
+F = int(os.environ.get("FRAME", 128))
+K = F // 64   # 解析度倍數（64 格 = 1、128 格 = 2）
+H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) * K for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
 STAGE_H = {'baby': H_BABY, 'teen': H_TEEN, 'adult': H_ADULT}
 SORTED = '已整理'
 # 河豚身體比較圓、開心時會鼓成約 1.6 倍的球，身高設小一點才放得進 64px 格子
-FLOAT_H = {'pufferfish': {'baby': 24, 'teen': 30, 'adult': 36}}
+FLOAT_H = {'pufferfish': {'baby': 24 * K, 'teen': 30 * K, 'adult': 36 * K}}
 # 這些動作直接用待機的放大倍率（ChatGPT 畫的大小本來就一致；企鵝睡覺是坐著睡，用寬度對齊會變太大）
 SLEEP_SHRINK = {'pufferfish': 0.85}   # 河豚睡覺時縮小一點
 SAME_SCALE = {'pufferfish': ('walk', 'happy', 'sleep'), 'penguin': ('sleep',)}
@@ -239,11 +241,11 @@ def place(frames_src, scale, mode='big', thr=0.03, _fit=False, rows=None):
         if not it: placed.append(None); continue
         sm, x0, y0, mx0, mx1, my1 = it
         cx = ((mx0 + mx1) / 2 - x0) * scale; foot = (my1 - y0) * scale; lift = (base[r] - my1) * scale
-        placed.append((sm, F / 2 - cx, (F - 2) - lift - foot))
+        placed.append((sm, F / 2 - cx, (F - 2 * K) - lift - foot))
     ok = [q for q in placed if q]
     lx = min(px for sm, px, py in ok); rx = max(px + sm.shape[1] for sm, px, py in ok)
     ty = min(py for sm, px, py in ok)
-    over = max((rx - lx) / (F - 2), (F - ty) / (F - 1))
+    over = max((rx - lx) / (F - 2 * K), (F - ty) / (F - K))
     if over > 1 and not _fit:   # 超出畫布（跳很高、身體很長）：整組縮小到放得下
         return place(frames_src, scale / over * 0.98, mode, thr, True, rows)
     res = []
@@ -267,9 +269,9 @@ def sheet(frames):
     for i, f in enumerate(frames): s.paste(f, ((i % 2) * F, (i // 2) * F))
     return s
 
-def bob_frames(b): return [b, shift(b, 0, 1), b, shift(b, 0, 1)]          # 待機：上下輕微起伏
-def hop_frames(b): return [b, shift(b, 0, -2), shift(b, 0, -3), shift(b, 0, -1)]  # 開心：小跳
-def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]              # 蛋：左右晃
+def bob_frames(b): return [b, shift(b, 0, K), b, shift(b, 0, K)]          # 待機：上下輕微起伏
+def hop_frames(b): return [b, shift(b, 0, -2 * K), shift(b, 0, -3 * K), shift(b, 0, -K)]  # 開心：小跳
+def wobble(b): return [b, shift(b, K, 0), b, shift(b, -K, 0)]              # 蛋：左右晃
 
 # 要保留小面積特色色的寵物階段（畫了項圈、鈴鐺的新圖）。其他維持原本的顏色處理，避免已經做好的圖變樣。
 ACCENT_STAGES = {'cat/adult'}
@@ -320,7 +322,7 @@ def build(src_by_key):
     ACCENT = False
     if src_by_key.get('egg/plain/design'):
         e = load(src_by_key['egg/plain/design']); egg = still(e, scale_for(e, H_EGG))
-        out['egg/idle.png'] = [egg, egg, shift(egg, 1, 0), egg]
+        out['egg/idle.png'] = [egg, egg, shift(egg, K, 0), egg]
         out['egg/happy.png'] = hop_frames(egg)
         out['egg/sleep.png'] = [egg] * 4
     hatch = src_by_key.get('egg/hatch/sheet')
@@ -360,25 +362,31 @@ def pink_mouth(sheet_img):
         inner=ndimage.binary_erosion(op,iterations=2)
         lab,n=ndimage.label(dark&inner)
         comps=[(np.argwhere(lab==i)) for i in range(1,n+1)]
-        eyes=[c for c in comps if len(c)>=6]
-        if len(eyes)<2: continue
-        eyes=sorted(eyes,key=lambda c:-len(c))[:2]
-        ey=max(c[:,0].max() for c in eyes); ex0=min(c[:,1].min() for c in eyes); ex1=max(c[:,1].max() for c in eyes)
-        cand=[c for c in comps if len(c)<6 and c[:,0].min()>=ey-1 and ex0-2<=c[:,1].mean()<=ex1+2]
+        big=[c for c in comps if len(c)>=6*K*K]
+        # 兩隻眼睛：差不多高、左右隔開、大小相近的一對（高解析度時魚鰭的外框也很大，不能只挑最大的兩塊）
+        pairs=[(len(a_)+len(b_),a_,b_) for i,a_ in enumerate(big) for b_ in big[i+1:]
+               if abs(a_[:,0].mean()-b_[:,0].mean())<3*K and 4*K<=abs(a_[:,1].mean()-b_[:,1].mean())<=20*K
+               and max(np.ptp(a_[:,0]),np.ptp(b_[:,0]))<10*K and 0.5<len(a_)/len(b_)<2]
+        if not pairs: continue
+        eyes=list(max(pairs,key=lambda t:t[0])[1:])
+        ey=np.mean([c[:,0].mean() for c in eyes]); ex0,ex1=sorted(c[:,1].mean() for c in eyes)
+        cand=[c for c in comps if 2<=len(c)<6*K*K and c[:,0].mean()>ey and ex0<c[:,1].mean()<ex1]   # 嘴巴：兩眼中間、比眼睛低的小黑點
         if not cand: continue
         m=min(cand,key=lambda c:c[:,0].min())
         h=m[:,0].max()-m[:,0].min()+1; w=m[:,1].max()-m[:,1].min()+1
-        if len(m)>=2 and not (h==1 and w>=2 and len(m)==w):   # 張開（不是一條橫線）
+        if len(m)>=2*K*K and h>K and w<=h+K:   # 張開的小圓嘴（不是一條橫線）
             cy=int(round(m[:,0].mean())); cx=int(round(m[:,1].mean()))
             D=a[m[0][0],m[0][1]].copy()
-            for y,x in m: a[y,x]=a[cy,cx-3]  # 先擦掉
-            for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)): a[cy+dy,cx+dx]=D
-            a[cy,cx]=[232,128,120,255]
+            fill=a[cy,cx-3*K].copy()
+            for y,x in m: a[y,x]=fill  # 先擦掉
+            c0=cy-K//2; c1=cx-K//2   # 中間一格（K×K）肉色，上下左右各一格深色
+            for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)): a[c0+dy*K:c0+dy*K+K, c1+dx*K:c1+dx*K+K]=D
+            a[c0:c0+K, c1:c1+K]=[232,128,120,255]
     return Image.fromarray(im.astype('uint8'))
 
 # 要清掉零星小點（ChatGPT 畫的 z 縮小後只剩 1、2 格，看起來像髒點）的動作表
 SPECKS = {'pufferfish/adult/sleep.png': (0,)}   # 動作表 → 要清的格（0 = 左上那格）
-def drop_specks(img, frames, max_px=8):
+def drop_specks(img, frames, max_px=8 * K * K):
     a = np.array(img.convert('RGBA')); fw = a.shape[1] // 2
     for f in frames:
         cell = a[(f // 2) * fw:(f // 2 + 1) * fw, (f % 2) * fw:(f % 2 + 1) * fw]
