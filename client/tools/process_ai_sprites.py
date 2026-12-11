@@ -31,6 +31,8 @@ STAGE_H = {'baby': H_BABY, 'teen': H_TEEN, 'adult': H_ADULT}
 SORTED = '已整理'
 # 河豚身體比較圓、開心時會鼓成約 1.6 倍的球，身高設小一點才放得進 64px 格子
 FLOAT_H = {'pufferfish': {'baby': 24, 'teen': 30, 'adult': 36}}
+# 這些動作直接用待機的放大倍率（ChatGPT 畫的大小本來就一致；企鵝睡覺是坐著睡，用寬度對齊會變太大）
+SAME_SCALE = {'pufferfish': ('walk', 'happy', 'sleep'), 'penguin': ('sleep',)}
 
 # 舊檔名 → 內部鍵（species/stage/action，設計稿 action = design）
 LEGACY = {
@@ -105,7 +107,19 @@ def identify(src, items, log):
     return known, assigned, report
 
 # ---------------- 影像處理 ----------------
-def load(p): return np.asarray(Image.open(p).convert('RGBA'))
+def load(p): return clear_bg(np.asarray(Image.open(p).convert('RGBA')))
+
+def clear_bg(a):
+    """ChatGPT 有時給白底、淺灰底或「畫出來的透明格子」：從邊緣灌水，把連到邊緣的淺色、低彩度像素變透明。
+    角色有深色外框擋著，肚子的白色不會被清掉。原本就透明的圖不受影響。"""
+    a = a.copy(); rgb = a[..., :3].astype(int); op = a[..., 3] > 0
+    border = np.concatenate([op[0], op[-1], op[:, 0], op[:, -1]])
+    if border.mean() < 0.5: return a
+    bgish = op & (rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)
+    lab, _ = ndimage.label(bgish)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    if edge: a[np.isin(lab, list(edge)), 3] = 0
+    return a
 
 def components(rgba):
     m = rgba[..., 3] > 100
@@ -248,14 +262,14 @@ def build(src_by_key):
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
-            floating = sp in FLOAT_H and idle_scale
-            if floating:   # 河豚：游泳、鼓成球、縮小睡覺都跟待機同倍率，大小變化保留原圖的比例
-                for a in ('walk', 'happy', 'sleep'):
-                    if g(a): src = load(g(a)); out[f'{sp}/{st}/{a}.png'] = place(quads(src), idle_scale, thr=0.004, rows=sheet_rows(src))
-            for a in () if floating else ('walk', 'happy'):
+            same = SAME_SCALE.get(sp, ()) if idle_scale else ()
+            for a in same:   # 河豚鼓成球、縮小睡覺的大小變化會保留
+                if g(a): src = load(g(a)); out[f'{sp}/{st}/{a}.png'] = place(quads(src), idle_scale, thr=0.004, rows=sheet_rows(src))
+            for a in ('walk', 'happy'):
+                if a in same: continue
                 if g(a):
                     src = load(g(a)); q = quads(src); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
-            if g('sleep') and not floating:   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
+            if g('sleep') and 'sleep' not in same:   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
                 src = load(g('sleep')); q = quads(src)
                 if g('idle'):
                     iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
