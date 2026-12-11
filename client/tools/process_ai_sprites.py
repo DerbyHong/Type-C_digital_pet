@@ -29,6 +29,11 @@ F = int(os.environ.get("FRAME", 64))
 H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
 STAGE_H = {'baby': H_BABY, 'teen': H_TEEN, 'adult': H_ADULT}
 SORTED = '已整理'
+# 河豚身體比較圓、開心時會鼓成約 1.6 倍的球，身高設小一點才放得進 64px 格子
+FLOAT_H = {'pufferfish': {'baby': 24, 'teen': 30, 'adult': 36}}
+# 這些動作直接用待機的放大倍率（ChatGPT 畫的大小本來就一致；企鵝睡覺是坐著睡，用寬度對齊會變太大）
+SLEEP_SHRINK = {'pufferfish': 0.85}   # 河豚睡覺時縮小一點
+SAME_SCALE = {'pufferfish': ('walk', 'happy', 'sleep'), 'penguin': ('sleep',)}
 
 # 舊檔名 → 內部鍵（species/stage/action，設計稿 action = design）
 LEGACY = {
@@ -103,7 +108,19 @@ def identify(src, items, log):
     return known, assigned, report
 
 # ---------------- 影像處理 ----------------
-def load(p): return np.asarray(Image.open(p).convert('RGBA'))
+def load(p): return clear_bg(np.asarray(Image.open(p).convert('RGBA')))
+
+def clear_bg(a):
+    """ChatGPT 有時給白底、淺灰底或「畫出來的透明格子」：從邊緣灌水，把連到邊緣的淺色、低彩度像素變透明。
+    角色有深色外框擋著，肚子的白色不會被清掉。原本就透明的圖不受影響。"""
+    a = a.copy(); rgb = a[..., :3].astype(int); op = a[..., 3] > 0
+    border = np.concatenate([op[0], op[-1], op[:, 0], op[:, -1]])
+    if border.mean() < 0.5: return a
+    bgish = op & (rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)
+    lab, _ = ndimage.label(bgish)
+    edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+    if edge: a[np.isin(lab, list(edge)), 3] = 0
+    return a
 
 def components(rgba):
     m = rgba[..., 3] > 100
@@ -238,17 +255,25 @@ def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]              # 蛋
 def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
     out = {}
-    for sp in ('chick', 'cat', 'dog'):
+    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish'):
         for st, H in STAGE_H.items():
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
+            if sp in FLOAT_H: H = FLOAT_H[sp][st]
             idle_scale = None
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
+            same = SAME_SCALE.get(sp, ()) if idle_scale else ()
+            for a in same:   # 同一張圖裡的大小變化（河豚鼓成球）會保留；每張圖用第 1 格（正常大小）對齊身高
+                if g(a):
+                    src = load(g(a)); q = quads(src)
+                    sc = scale_for(q[0], H * SLEEP_SHRINK.get(sp, 1) if a == 'sleep' else H) if sp in FLOAT_H else idle_scale
+                    out[f'{sp}/{st}/{a}.png'] = place(q, sc, thr=0.004, rows=sheet_rows(src))
             for a in ('walk', 'happy'):
+                if a in same: continue
                 if g(a):
                     src = load(g(a)); q = quads(src); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
-            if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
+            if g('sleep') and 'sleep' not in same:   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
                 src = load(g('sleep')); q = quads(src)
                 if g('idle'):
                     iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
@@ -280,12 +305,58 @@ def build(src_by_key):
         out[f'egg/{k}/happy.png'] = hop_frames(b)
         out[f'egg/{k}/sleep.png'] = [b] * 4
     res = {k: sheet(v) for k, v in out.items()}
+    for k in PINK_MOUTH & set(res): res[k] = pink_mouth(res[k])
+    for k in set(SPECKS) & set(res): res[k] = drop_specks(res[k], SPECKS[k])
     for key, p in src_by_key.items():   # 道具 32×32、背景 480×300，放在 pets 旁邊的 items/、backgrounds/
         if key.startswith('item/'):
-            res['../items/' + key[5:] + '.png'] = item_sprite(load(p), bottom=key == 'item/hat')
+            name = key[5:]
+            res['../items/' + name + '.png'] = item_fit(load(p), ITEM_FIT[name]) if name in ITEM_FIT else item_sprite(load(p), bottom=name == 'hat')
         elif key.startswith('bg/'):
             res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
     return res
+
+def pink_mouth(sheet_img):
+    """河豚張開的小嘴巴：改成深色小圈圈、中間一格肉色（老師要的）。閉著的嘴（一點或一條橫線）不動。"""
+    im=np.array(sheet_img.convert('RGBA')).astype(int)
+    H,W=im.shape[:2]; fw=W//2
+    for fy in range(2):
+      for fx in range(2):
+        a=im[fy*fw:(fy+1)*fw, fx*fw:(fx+1)*fw]
+        op=a[...,3]>100
+        dark=op&(a[...,:3].sum(-1)<200)
+        # 內部：四周都不透明
+        inner=ndimage.binary_erosion(op,iterations=2)
+        lab,n=ndimage.label(dark&inner)
+        comps=[(np.argwhere(lab==i)) for i in range(1,n+1)]
+        eyes=[c for c in comps if len(c)>=6]
+        if len(eyes)<2: continue
+        eyes=sorted(eyes,key=lambda c:-len(c))[:2]
+        ey=max(c[:,0].max() for c in eyes); ex0=min(c[:,1].min() for c in eyes); ex1=max(c[:,1].max() for c in eyes)
+        cand=[c for c in comps if len(c)<6 and c[:,0].min()>=ey-1 and ex0-2<=c[:,1].mean()<=ex1+2]
+        if not cand: continue
+        m=min(cand,key=lambda c:c[:,0].min())
+        h=m[:,0].max()-m[:,0].min()+1; w=m[:,1].max()-m[:,1].min()+1
+        if len(m)>=2 and not (h==1 and w>=2 and len(m)==w):   # 張開（不是一條橫線）
+            cy=int(round(m[:,0].mean())); cx=int(round(m[:,1].mean()))
+            D=a[m[0][0],m[0][1]].copy()
+            for y,x in m: a[y,x]=a[cy,cx-3]  # 先擦掉
+            for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)): a[cy+dy,cx+dx]=D
+            a[cy,cx]=[232,128,120,255]
+    return Image.fromarray(im.astype('uint8'))
+
+# 要清掉零星小點（ChatGPT 畫的 z 縮小後只剩 1、2 格，看起來像髒點）的動作表
+SPECKS = {'pufferfish/adult/sleep.png': (0,)}   # 動作表 → 要清的格（0 = 左上那格）
+def drop_specks(img, frames, max_px=8):
+    a = np.array(img.convert('RGBA')); fw = a.shape[1] // 2
+    for f in frames:
+        cell = a[(f // 2) * fw:(f // 2 + 1) * fw, (f % 2) * fw:(f % 2 + 1) * fw]
+        lab, n = ndimage.label(cell[..., 3] > 0)
+        for i in range(1, n + 1):
+            if (lab == i).sum() <= max_px: cell[lab == i] = 0
+    return Image.fromarray(a)
+
+# 要把張開的嘴巴改成肉色的動作表
+PINK_MOUTH = {'pufferfish/adult/idle.png', 'pufferfish/adult/walk.png'}
 
 IT = int(os.environ.get('ITEM', 32))
 def item_sprite(rgba, bottom=False):
@@ -296,6 +367,15 @@ def item_sprite(rgba, bottom=False):
     c = Image.new('RGBA', (IT, IT))
     x = (IT - sm.width) // 2; y = IT - sm.height if bottom else (IT - sm.height) // 2
     c.alpha_composite(sm, (x, y)); return c
+
+# 寵物專用配件：照 pet.js 的掛點擺（帽子 = 圓頂中間 x13、底部 y30、寬 23；圍巾類 = 中間 x16、上緣 y2、寬 30）
+ITEM_FIT = {'hat-fish': (23, 13, 'bottom', 30), 'scarf-fish': (30, 16, 'top', 2)}
+def item_fit(rgba, fit):
+    w, cx, mode, yy = fit
+    r = keep(rgba, 'big'); x0, y0, x1, y1 = bbox(r)
+    sm = Image.fromarray(downsample(r[y0:y1, x0:x1], w / (x1 - x0)))
+    c = Image.new('RGBA', (IT, IT))
+    c.alpha_composite(sm, (max(0, cx - sm.width // 2), yy - sm.height if mode == 'bottom' else yy)); return c
 
 BG_W, BG_H = 480, 300
 def background(im):
