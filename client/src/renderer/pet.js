@@ -29,8 +29,12 @@ function anchorFor(kind) {
   const h = b.bottom - b.top;
   return kind === "hat" ? [b.headX, b.top + Math.max(0.05, h * 0.12), 0.3] : [b.headX, b.top + h * 0.45, 0.25];
 }
+// 有些寵物用自己的配件圖（例如企鵝的扁圍巾），清單在 accessories.js
+const ACC_IMAGES = window.PET_ACCESSORY_IMAGES || {};
 function placeOne(el, kind) {
   if (el.hidden) return;
+  const file = (ACC_IMAGES[player.species] || {})[kind] || `${kind}.png`;
+  if (el.dataset.file !== file) { el.dataset.file = file; el.src = `../../assets/items/${file}`; }
   const [x, y, w] = anchorFor(kind);
   const [ax, ay, aw] = ITEM_ANCHOR[kind];
   const size = (w * PET_SIZE * 32) / aw, k = size / 32;

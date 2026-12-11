@@ -46,7 +46,20 @@ BASE = {
         "adult": {"idle": ((40, 19, 28), (43, 42, 24)), "walk": ((44, 19, 28), (46, 42, 24)),
                   "happy": ((42, 22, 26), (44, 45, 22)), "sleep": ((48, 29, 24), (52, 52, 20))},
     },
+    "penguin": {
+        "baby": {"idle": ((29, 41, 17), (31, 49, 23)), "walk": ((28, 40, 18), (30, 48, 22)), "happy": ((29, 39, 19), (30, 51, 22)), "sleep": ((37, 48, 16), (40, 57, 14))},
+        "teen": {"idle": ((28, 30, 23), (32, 43, 26)), "walk": ((28, 30, 24), (30, 42, 28)), "happy": ((29, 28, 26), (31, 46, 29)), "sleep": ((28, 31, 24), (31, 45, 27))},
+        "adult": {"idle": ((28, 20, 28), (32, 38, 30)), "walk": ((28, 21, 29), (32, 39, 30)), "happy": ((27, 20, 28), (31, 38, 29)), "sleep": ((27, 21, 28), (32, 39, 30))},
+    },
+    "pufferfish": {
+        "baby": {"idle": ((34, 41, 11), (41, 53, 10)), "walk": ((34, 41, 10), (40, 52, 9)), "happy": ((34, 40, 11), (42, 51, 10)), "sleep": ((34, 45, 10), (40, 55, 8))},
+        "teen": {"idle": ((35, 36, 14), (43, 51, 12)), "walk": ((36, 35, 12), (42, 48, 10)), "happy": ((34, 34, 14), (42, 50, 12)), "sleep": ((34, 39, 11), (40, 52, 10))},
+        "adult": {"idle": ((36, 34, 15), (45, 49, 13)), "walk": ((36, 32, 14), (44, 46, 12)), "happy": ((36, 34, 15), (45, 48, 13)), "sleep": ((36, 39, 14), (45, 49, 12))},
+    },
 }
+
+# 有些寵物用自己的配件圖（掛點跟原本的圖一樣）：企鵝用扁的「圍在身上」圍巾（tools/make_wrap_scarf.py）；河豚戴水手帽、打領結（生圖 I7、I8）
+IMAGES = {"penguin": {"scarf": "scarf-wrap.png"}, "pufferfish": {"hat": "hat-fish.png", "scarf": "scarf-fish.png"}}
 
 
 def frames(img):
@@ -118,8 +131,8 @@ def place(item_img, anchor, kind, scale):
 
 def preview(data, out):
     S = 2
-    hat = Image.open(ITEMS / "hat.png").convert("RGBA")
-    scarf = Image.open(ITEMS / "scarf.png").convert("RGBA")
+    def item(sp, kind):
+        return Image.open(ITEMS / IMAGES.get(sp, {}).get(kind, kind + ".png")).convert("RGBA")
     rows = [(sp, st, ac) for sp in data for st in data[sp] for ac in data[sp][st]]
     sheet = Image.new("RGBA", (4 * (4 * F * S + 10), (len(rows) + 3) // 4 * (F + 16) * S), (60, 90, 200, 255))
     for i, (sp, st, ac) in enumerate(rows):
@@ -128,7 +141,8 @@ def preview(data, out):
             M = 16 * S  # 上面留空間給帽子
             cell = Image.new("RGBA", (F * S, F * S + M), (0, 0, 0, 0))
             cell.alpha_composite(fr.resize((F * S, F * S), Image.NEAREST), (0, M))
-            for kind, it in (("scarf", scarf), ("hat", hat)):
+            for kind in ("scarf", "hat"):
+                it = item(sp, kind)
                 im, (px, py) = place(it, data[sp][st][ac][kind][fi], kind, S)
                 layer = Image.new("RGBA", cell.size, (0, 0, 0, 0))
                 layer.paste(im, (px, py + M))
@@ -145,7 +159,8 @@ if __name__ == "__main__":
     d = build()
     out = PETS / "accessories.js"
     out.write_text("// 由 tools/make_accessory_anchors.py 產生，不要手改。每格：[x, y, 寬]（0～1，以一格的大小為單位）\n"
-                   "window.PET_ACCESSORIES = " + json.dumps(d, separators=(",", ":")) + ";\n", encoding="utf-8")
+                   "window.PET_ACCESSORIES = " + json.dumps(d, separators=(",", ":")) + ";\n"
+                   "window.PET_ACCESSORY_IMAGES = " + json.dumps(IMAGES, separators=(",", ":")) + ";\n", encoding="utf-8")
     print("寫好了", out)
     if a.preview:
         preview(d, a.preview)
