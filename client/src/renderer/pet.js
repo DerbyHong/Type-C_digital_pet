@@ -69,6 +69,7 @@ const PET_LINES = {
   adult: ["有你在真好。", "今天也一起努力吧！", "我會一直陪著你的。"],
 };
 const COOKIE_LINES = ["喀滋喀滋～小餅乾好香！", "餅乾屑掉滿地了，嘻嘻！", "再一片好不好？"];
+const COOKIE_DONE_LINES = ["呼～吃飽了，好滿足～", "嗯～餅乾真好吃～", "（滿足地瞇起眼睛）"];
 const CAKE_LINES = ["哇！是蛋糕耶！今天是什麼好日子？", "好甜好幸福～我最喜歡你了！", "蛋糕好好吃，我開心到要飛起來了！"];
 // Lv3 解鎖：會叫你的名字、幫你加油
 const TALK_LINES = ["{name}，今天也一起練習打字吧！", "{name}，你打字越來越快了耶！", "加油加油！{name}最棒了！", "{name}，累了就休息一下喔。", "有{name}陪我，我好開心！"];
@@ -76,12 +77,17 @@ const named = (line) => line.replaceAll("{name}", userName || "你");
 const EAT_LINES = ["嗯嗯～飼料好香！", "吃飽飽，長大大！", "謝謝你努力打字換來的飼料！", "好好吃！我覺得自己變強了！"];
 const HUNGRY_LINES = ["我肚子餓了～右鍵選「餵飼料」餵我好不好？", "你打字換來的飼料，可以餵我吃嗎？", "咕嚕咕嚕……好想吃飼料喔！"];
 const food = () => (pet && pet.hatched ? pet.food || 0 : 0);
+// 「滿足」的表情：停在開心動畫裡眼睛瞇成 ^^ 的那一格（大部分是第 1 格；下面這些第 1 格眼睛張開，改用別格）
+const CONTENT_FRAME = { "dog/adult": 2, "penguin/adult": 1, "pufferfish/baby": 1, "pufferfish/teen": 1, "pufferfish/adult": 1 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
 function render() {
   if (!pet) return;
-  player.set(petSkin(pet), petVisualStage(pet, liveXp), pet.stage === "egg" && action === "walk" ? "idle" : action);
+  const stage = petVisualStage(pet, liveXp);
+  if (action === "content") player.set(petSkin(pet), stage, "happy", CONTENT_FRAME[`${pet.species}/${stage}`] ?? 0);
+  else player.set(petSkin(pet), stage, pet.stage === "egg" && action === "walk" ? "idle" : action);
+  bodyEl.classList.toggle("content", action === "content");
   document.getElementById("lv").textContent = pet.stage === "egg" ? "蛋" : `Lv.${pet.level}`;
   const qb = document.getElementById("quests");
   qb.hidden = !questCount; qb.textContent = `📜${questCount}`;
@@ -101,15 +107,17 @@ function say(text, ms = 5000) {
 
 function setMood(m, ms) { action = m; moodUntil = Date.now() + ms; walkUntil = 0; render(); }
 
-function hearts(n = 4) {
+// big：蛋糕用，愛心比較大、從頭頂上方冒出來
+function hearts(n = 4, big = false) {
   for (let i = 0; i < n; i++) {
     const h = document.createElement("div");
-    h.className = "heart"; h.textContent = "❤";
+    h.className = big ? "heart big" : "heart"; h.textContent = "❤";
     h.style.color = "#e64a5a";
     const head = PET_TOP + Math.round((player.contentTop || 0) * PET_SIZE);
-    h.style.left = `${70 + Math.random() * 70}px`; h.style.top = `${head - 10 + Math.random() * 25}px`;
+    if (big) { h.style.left = `${62 + (i % 4) * 22 + Math.random() * 10}px`; h.style.top = `${head - 28 + Math.random() * 14}px`; }
+    else { h.style.left = `${70 + Math.random() * 70}px`; h.style.top = `${head - 10 + Math.random() * 25}px`; }
     h.style.animationDelay = `${i * 0.15}s`;
-    fx.appendChild(h); setTimeout(() => h.remove(), 1600);
+    fx.appendChild(h); setTimeout(() => h.remove(), 2600);
   }
 }
 
@@ -123,14 +131,21 @@ function dropItem(name, then) {
   setTimeout(() => { it.remove(); then(); }, 700);
 }
 function mouthY() { return PET_TOP + Math.round(((player.box || {}).top || 0.3) * PET_SIZE) + 30; }
+function feetY() { return PET_TOP + Math.round(((player.box || {}).bottom || 0.95) * PET_SIZE); }
+// 餅乾屑：從嘴巴掉下來，落在寵物腳邊的地上，留一陣子再慢慢消失
 function crumbs(n) {
+  const from = mouthY(), ground = feetY();
   for (let i = 0; i < n; i++) {
     const c = document.createElement("div");
     c.className = "crumb";
-    c.style.left = `${100 + Math.random() * 20}px`; c.style.top = `${mouthY()}px`;
-    c.style.setProperty("--dx", `${(Math.random() - 0.5) * 60}px`);
-    c.style.animationDelay = `${Math.random() * 0.4}s`;
-    fx.appendChild(c); setTimeout(() => c.remove(), 1500);
+    const size = 3 + Math.floor(Math.random() * 3);
+    c.style.width = c.style.height = `${size}px`;
+    if (Math.random() < 0.4) c.style.background = "#d9a35b";
+    c.style.left = `${104 + Math.random() * 12}px`; c.style.top = `${from}px`;
+    c.style.setProperty("--dx", `${(Math.random() - 0.5) * 90}px`);
+    c.style.setProperty("--dy", `${ground - from - size + Math.random() * 6}px`);
+    c.style.animationDelay = `${Math.random() * 1.2}s, ${7 + Math.random()}s`;
+    fx.appendChild(c); setTimeout(() => c.remove(), 9500);
   }
 }
 function stars(n, ch = "✦") {
@@ -151,16 +166,29 @@ const interact = {
     setMood("happy", 2500); hearts();
     say(T.unlocked(pet, "talk") && Math.random() < 0.4 ? named(pick(TALK_LINES)) : pick(PET_LINES[stageKey()]), 3000);
   },
-  // 點心（不加經驗值，只是讓寵物開心）：小餅乾掉餅乾屑，蛋糕冒愛心和星星、開心比較久
+  // 點心（不加經驗值，只是讓寵物開心）
+  // 小餅乾：喀滋喀滋吃，餅乾屑掉在地上 → 吃完露出滿足的表情（瞇眼、輕輕呼吸）
   cookie() {
     if (!T.unlocked(pet, "cookie")) return;
-    dropItem("cookie", () => { setMood("happy", 3000); crumbs(10); hearts(2); say(pick(COOKIE_LINES), 3000); });
+    dropItem("cookie", () => {
+      setMood("happy", 2200); crumbs(12); say(pick(COOKIE_LINES), 2200);
+      const until = moodUntil;
+      setTimeout(() => {
+        if (action !== "happy" || moodUntil !== until) return; // 中途被摸、被叫去做別的事，就不演了
+        setMood("content", 3500); stars(1, "♪"); say(pick(COOKIE_DONE_LINES), 3500);
+      }, 2200);
+    });
   },
+  // 蛋糕：吃完頭上冒出愛心，開心地跳一下
   cake() {
     if (!T.unlocked(pet, "cake")) return;
     dropItem("cake", () => {
-      setMood("happy", 7000); say(pick(CAKE_LINES), 5000);
-      for (let w = 0; w < 3; w++) setTimeout(() => { hearts(5); stars(5); }, w * 1200);
+      setMood("happy", 4500);
+      bubble.hidden = true; // 愛心會冒在頭頂上，先把對話框收起來，愛心飄完再說話
+      setTimeout(() => say(pick(CAKE_LINES), 3500), 2800);
+      hearts(6, true);
+      setTimeout(() => replay(bodyEl, "hop"), 250);
+      setTimeout(() => hearts(4, true), 1300);
     });
   },
   spin() {
