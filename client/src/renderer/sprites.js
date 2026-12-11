@@ -68,6 +68,10 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
+      // 畫布在畫面上的大小（CSS 像素）固定成 HTML 寫的 width/height；實際畫素依螢幕縮放（125%、150%…）另外算，見 fitBacking()
+      this.cssW = canvas.width; this.cssH = canvas.height;
+      if (!canvas.style.width) canvas.style.width = `${this.cssW}px`;
+      if (!canvas.style.height) canvas.style.height = `${this.cssH}px`;
       this.frame = 0; this.img = null; this.facingLeft = false; this.key = "";
       this.timer = null;
     }
@@ -92,13 +96,26 @@
       this.draw();
       if (hold == null) this.timer = setInterval(() => { this.frame = (this.frame + 1) % 4; this.draw(); }, 1000 / (FPS[action] || 3));
     }
+    /** 讓畫布的實際畫素 = 螢幕上真正的像素（含 Windows 縮放、練習畫面的縮放），瀏覽器就不用再放大一次（放大不整齊會糊、方塊大小不一）。 */
+    fitBacking() {
+      const { canvas } = this;
+      const dpr = window.devicePixelRatio || 1;
+      const r = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.round((r.width || this.cssW) * dpr));
+      const h = Math.max(1, Math.round((r.height || this.cssH) * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    }
     draw() {
       const { ctx, canvas, img } = this;
+      this.fitBacking();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       if (!img) return;
       const fw = img.width / 2, fh = img.height / 2;
       const sx = (this.frame % 2) * fw, sy = Math.floor(this.frame / 2) * fh;
-      ctx.imageSmoothingEnabled = false;
+      // 剛好整數倍（例如 1 倍、2 倍）就保持銳利的方塊；不是整數倍（例如 1.25 倍）就用平滑縮放，方塊才不會有的寬有的窄
+      const ratio = canvas.width / fw;
+      ctx.imageSmoothingEnabled = Math.abs(ratio - Math.round(ratio)) > 0.01;
+      ctx.imageSmoothingQuality = "high";
       ctx.save();
       if (this.facingLeft) { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
       ctx.drawImage(img, sx, sy, fw, fh, 0, 0, canvas.width, canvas.height);

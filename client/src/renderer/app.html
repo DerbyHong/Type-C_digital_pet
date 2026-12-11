@@ -89,7 +89,7 @@
   </div>
 </section>
 
-<!-- 首頁 -->
+<!-- 首頁：固定一個畫面不整頁捲動；左邊寵物＋功能按鈕（按了跳小視窗），右邊選文章（只有文章清單自己捲） -->
 <section id="s-home" class="screen">
   <header class="top">
     <span id="who"></span>
@@ -99,8 +99,7 @@
   <div class="home">
     <aside class="card pet-panel">
       <canvas id="home-pet" width="192" height="192"></canvas>
-      <h2 id="pet-name"></h2>
-      <button class="ghost small-btn" id="rename-btn" hidden>✏️ 取名字</button>
+      <h2><span id="pet-name"></span><button class="icon-btn" id="rename-btn" title="取名字" hidden>✏️</button></h2>
       <form id="rename-form" class="rename-form" hidden>
         <input name="name" maxlength="10" placeholder="新名字" required>
         <button>好了</button><button type="button" class="gray" id="rename-cancel">取消</button>
@@ -109,47 +108,64 @@
       <p id="pet-stage" class="muted"></p>
       <div class="xp"><span id="xp-fill"></span></div>
       <p id="xp-text" class="muted"></p>
-      <div class="coin-box"><span>🪙 金幣 <b id="coin-n">0</b> 枚</span><button class="small" id="shop-btn">🛒 商店</button></div>
-      <div id="feed-box" class="feed-box" hidden>
-        <p>🥣 飼料 <b id="food-n"></b> 顆</p>
-        <p class="muted small">練習打字可以換到飼料，餵給寵物吃才會變成經驗值喔！</p>
-        <div class="row"><button id="feed-10">餵 10 顆</button><button class="gray" id="feed-all">全部餵完</button></div>
+      <div class="wallet">
+        <span title="金幣：買商店裡的東西"><i class="coin"></i> <b id="coin-n">0</b></span>
+        <span title="飼料：餵給寵物才會變成經驗值"><img class="food-ico" src="../../assets/items/food.png" alt=""> <b id="food-n">0</b></span>
       </div>
-      <div id="quest-box" class="quest-box" hidden>
-        <p class="qhead">📜 限時任務</p>
-        <div id="quest-list"></div>
+      <div id="feed-box" class="feed-row" hidden><button id="feed-10">餵 10 顆</button><button class="gray" id="feed-all">全部餵完</button></div>
+      <div class="menu-grid">
+        <button id="shop-btn">🛒 商店</button>
+        <button data-open="quests">📜 任務<span id="quest-badge" class="badge" hidden></span></button>
+        <button data-open="album">📖 相簿<span id="album-badge" class="badge" hidden></span></button>
+        <button data-open="unlocks">🎁 解鎖</button>
+        <button data-open="dress" id="dress-btn">🎨 裝扮</button>
+        <button id="hide-pet">🙈 隱藏</button>
       </div>
-      <button class="ghost small-btn" id="hide-pet">🙈 隱藏桌面寵物</button>
-      <div class="unlock-box">
-        <p id="unlock-next"></p>
-        <details><summary>全部解鎖清單</summary><ul id="unlock-list"></ul></details>
-      </div>
-      <div id="bg-box" class="bg-box" hidden>
-        <p>練習背景</p>
-        <div class="choices" id="bg-choices"></div>
-      </div>
-      <div id="color-box" class="color-box" hidden><b>🎨 換毛色</b><div id="color-choices" class="color-choices"></div></div>
-      <button class="big feed" id="adopt-btn" hidden>🥚 領養新寵物</button>
-      <div id="album" class="album" hidden></div>
     </aside>
     <div class="steps">
       <div id="guide" class="guide" hidden></div>
-      <div class="card">
-        <h2><span class="num">1</span>選語言</h2>
-        <div class="choices" id="lang-choices">
-          <button data-lang="zh">中文</button>
-          <button data-lang="en">English 英文</button>
+      <div class="card pick">
+        <div class="pick-row"><b>語言</b>
+          <div class="choices" id="lang-choices">
+            <button data-lang="zh">中文</button>
+            <button data-lang="en">English 英文</button>
+          </div>
         </div>
-      </div>
-      <div class="card">
-        <h2><span class="num">2</span>選模式</h2>
-        <div class="choices modes" id="mode-choices"></div>
-      </div>
-      <div class="card">
-        <h2><span class="num">3</span>選文章</h2>
+        <div class="pick-row"><b>模式</b><div class="choices modes" id="mode-choices"></div></div>
+        <b class="pick-title">選文章</b>
         <div id="text-list" class="text-list"></div>
       </div>
       <button class="big start" id="start" disabled>開始練習 ▶</button>
+    </div>
+  </div>
+
+  <!-- 首頁的小視窗（按左邊功能按鈕打開） -->
+  <div id="home-modal" class="overlay" hidden>
+    <div class="card modal">
+      <div class="modal-head"><b id="modal-title"></b><button class="gray" id="modal-close">✕ 關閉</button></div>
+      <div class="modal-body">
+        <div data-panel="quests">
+          <p class="muted small">限時任務最多 3 個，每天可能出現新的。完成可以拿到飼料和金幣！</p>
+          <div id="quest-list"></div>
+        </div>
+        <div data-panel="album">
+          <p class="muted small">按「叫出來」可以跟桌面上的寵物交換（桌面上一次一隻）。</p>
+          <div id="album"></div>
+          <button class="big feed" id="adopt-btn" hidden>🥚 領養新寵物</button>
+        </div>
+        <div data-panel="unlocks">
+          <p id="unlock-next"></p>
+          <ul id="unlock-list" class="unlock-list"></ul>
+        </div>
+        <div data-panel="dress">
+          <div id="color-box" class="color-box" hidden><b>🎨 換毛色</b><div id="color-choices" class="color-choices"></div></div>
+          <div id="bg-box" class="bg-box" hidden>
+            <b>🖼 練習背景</b>
+            <div class="choices" id="bg-choices"></div>
+          </div>
+          <p id="dress-empty" class="muted" hidden>還沒有可以換的東西喔！寵物 Lv.5 可以換毛色，Lv.8 解鎖第一張練習背景，也可以在商店用金幣買背景。</p>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -158,7 +174,7 @@
 <section id="s-shop" class="screen">
   <header class="top">
     <b>🛒 金幣商店</b>
-    <span class="coins-big">🪙 <b id="shop-coins">0</b> 枚</span>
+    <span class="coins-big"><i class="coin"></i> <b id="shop-coins">0</b> 枚</span>
     <button class="ghost" id="shop-back">← 回首頁</button>
   </header>
   <div class="shop">
@@ -168,7 +184,7 @@
     <p class="muted small">買到的寵物是一顆蛋，會放進寵物相簿，馬上就可以「叫出來」到桌面上養。</p>
     <div class="shop-grid" id="shop-pets"></div>
     <h2>🖼 練習背景</h2>
-    <p class="muted small">買到就可以用，不用等級。在首頁的「練習背景」選擇。</p>
+    <p class="muted small">買到就可以用，不用等級。在首頁按「🎨 裝扮」選擇。</p>
     <div class="shop-grid" id="shop-bgs"></div>
   </div>
 </section>
@@ -199,7 +215,7 @@
       <div>錯字數<b id="r-wrong"></b></div>
       <div>用時<b id="r-time"></b></div>
       <div><span id="r-xp-label">經驗值</span><b id="r-xp"></b></div>
-      <div>🪙 金幣<b id="r-coins"></b></div>
+      <div><i class="coin"></i> 金幣<b id="r-coins"></b></div>
     </div>
     <p id="r-note" class="muted"></p>
     <button class="big feed" id="r-feed" hidden>🥣 餵寵物吃飼料</button>

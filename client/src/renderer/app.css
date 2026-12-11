@@ -41,9 +41,49 @@ canvas { image-rendering: pixelated; }
 /* 首頁 */
 header.top { display: flex; align-items: center; gap: 24px; padding: 12px 24px; background: #3b2a20; color: #fff; }
 header.top #who { flex: 1; }
-.home { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px; max-width: 1200px; margin: 0 auto; }
-.pet-panel { text-align: center; align-self: start; }
-.pet-panel h2 { justify-content: center; font-size: 24px; margin: 8px 0 4px; }
+/* 首頁固定一個畫面（不整頁捲動）：只有文章清單在自己的框框裡捲 */
+#s-home.active { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.home { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; padding: 16px 16px 26px; max-width: 1240px; margin: 0 auto; }
+.pet-panel { text-align: center; padding: 16px; display: flex; flex-direction: column; align-items: center; min-height: 0; overflow-y: auto; }
+.pet-panel #home-pet { width: 160px; height: 160px; flex-shrink: 0; }
+.pet-panel h2 { justify-content: center; font-size: 24px; margin: 4px 0 0; gap: 4px; }
+.pet-panel p { margin: 4px 0; }
+.pet-panel .xp { width: 100%; flex-shrink: 0; }
+.icon-btn { background: transparent; box-shadow: none; padding: 2px 6px; font-size: 18px; }
+.icon-btn:hover { background: #fff1d6; }
+.wallet { display: flex; gap: 22px; justify-content: center; font-size: 20px; margin: 6px 0 2px; }
+.wallet span { display: inline-flex; align-items: center; gap: 6px; }
+.food-ico { width: 22px; height: 22px; image-rendering: pixelated; }
+.feed-row { display: flex; gap: 8px; width: 100%; margin-top: 4px; }
+.feed-row button { flex: 1; padding: 6px; font-size: 15px; }
+.menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: auto; padding-top: 12px; }
+.menu-grid button { background: #fff8ea; color: #3b2a20; border: 3px solid #ead9bf; box-shadow: none; padding: 8px 4px; font-size: 16px; white-space: nowrap; }
+.menu-grid button:hover { border-color: #e8862e; }
+.badge { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 10px; background: #e0452b; color: #fff; font-size: 13px; font-weight: bold; line-height: 20px; }
+#album-badge { background: #9a8f83; }
+.steps { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.pick { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
+.pick-row { display: flex; align-items: center; gap: 12px; }
+.pick-row > b, .pick-title { width: 48px; flex-shrink: 0; font-size: 18px; }
+.pick-title { width: auto; }
+.pick .choices { flex: 1; min-width: 0; }
+.pick .choices button { min-width: 0; }
+.pick .choices button { padding: 8px 14px; }
+.pick #lang-choices { flex: 0 1 auto; }
+.pick #lang-choices button { flex: 0 0 auto; min-width: 120px; text-align: center; }
+/* 首頁小視窗 */
+.modal { width: min(620px, 92vw); max-height: 86vh; display: flex; flex-direction: column; padding: 18px 22px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.modal-head b { font-size: 22px; }
+.modal-head button { padding: 4px 12px; font-size: 15px; }
+.modal-body { overflow-y: auto; min-height: 0; }
+.modal-body .small { font-size: 14px; margin: 0 0 8px; }
+.unlock-list { list-style: none; padding: 0; margin: 6px 0 0; font-size: 16px; }
+.unlock-list li { padding: 3px 0; }
+.unlock-list li.locked { color: #a89a8b; }
+/* 金幣小圖示（CSS 畫的，不靠字型） */
+.coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; vertical-align: -0.15em; flex-shrink: 0;
+  background: radial-gradient(circle at 35% 30%, #fff6b8 0 18%, #ffd23f 45%, #e0a10e 100%); box-shadow: inset 0 0 0 0.09em #b07807, inset 0 0 0 0.2em #ffe680; }
 .xp { height: 18px; background: #f3e7d3; border-radius: 9px; overflow: hidden; border: 2px solid #3b2a20; }
 .xp span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffcf4d, #e8862e); transition: width .8s; }
 .steps { display: flex; flex-direction: column; gap: 14px; }
@@ -51,14 +91,14 @@ header.top #who { flex: 1; }
 .choices { display: flex; gap: 12px; }
 .choices button { flex: 1; background: #fff8ea; color: #3b2a20; border: 3px solid #ead9bf; box-shadow: none; text-align: left; }
 .choices button.selected { border-color: #e8862e; background: #fff1d6; }
-.choices.modes button b { display: block; font-size: 19px; }
-.choices.modes button small { color: #8b7f72; font-size: 14px; }
-.text-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-height: 260px; overflow: auto; }
+.choices.modes button b { display: block; font-size: 18px; }
+.choices.modes button small { color: #8b7f72; font-size: 13px; }
+.text-list { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-content: start; gap: 10px; overflow-y: auto; padding: 2px 6px 2px 2px; }
 .text-list button { background: #fff8ea; color: #3b2a20; border: 3px solid #ead9bf; box-shadow: none; text-align: left; }
 .text-list button.selected { border-color: #e8862e; background: #fff1d6; }
 .text-list small { display: block; color: #8b7f72; font-size: 14px; }
 .start { margin-top: 0 !important; }
-.guide { background: #fff1d6; border: 3px dashed #e8862e; border-radius: 16px; padding: 14px 18px; font-size: 18px; }
+.guide { background: #fff1d6; border: 3px dashed #e8862e; border-radius: 16px; padding: 10px 16px; font-size: 17px; }
 
 /* 練習 */
 #p-time, #p-correct, #p-wrong, #p-left { font-size: 20px; }
@@ -109,25 +149,15 @@ header.top #who { flex: 1; }
 .version.warn { color: #c44d3a; font-weight: bold; }
 .overlay { position: fixed; inset: 0; background: rgba(59,42,32,.6); display: flex; align-items: center; justify-content: center; z-index: 10; }
 
-.feed-box { margin-top: 12px; background: #fff3c4; border-radius: 14px; padding: 10px 12px; }
-.feed-box p { margin: 4px 0; }
-.feed-box .small { font-size: 13px; }
-.feed-box button { padding: 8px 6px; font-size: 15px; }
 button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
-.small-btn { font-size: 14px; padding: 4px 10px; margin-bottom: 6px; }
 .rename-form { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
 .rename-form input { flex: 1 1 100%; margin: 0; }
 .rename-form button { padding: 6px 12px; font-size: 15px; }
 .rename-form .error { flex: 1 1 100%; }
-.unlock-box { margin-top: 12px; text-align: left; font-size: 14px; background: #fff8ea; border-radius: 14px; padding: 8px 12px; }
-.unlock-box p { margin: 2px 0 6px; }
-.unlock-box ul { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow: auto; }
-.unlock-box li { padding: 2px 0; }
-.unlock-box li.locked { color: #a89a8b; }
-.bg-box { margin-top: 12px; text-align: left; font-size: 14px; }
-.bg-box p { margin: 0 0 6px; font-weight: bold; }
-.bg-box .choices button { padding: 6px 8px; font-size: 14px; }
-.album { margin-top: 12px; font-size: 14px; text-align: left; }
+.bg-box { margin-top: 16px; }
+.bg-box .choices { flex-wrap: wrap; margin-top: 6px; }
+.bg-box .choices button { flex: 0 0 auto; padding: 6px 12px; font-size: 15px; }
+.album { font-size: 16px; }
 .album canvas { image-rendering: pixelated; vertical-align: middle; }
 /* 練習背景（Lv8 草原、Lv13 星空） */
 #s-practice.bg-grass { background: url(../../assets/backgrounds/grass.png) center / cover no-repeat; image-rendering: pixelated; }
@@ -139,8 +169,6 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #s-practice.bg-snow { background: url(../../assets/backgrounds/snow.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-beach { background: url(../../assets/backgrounds/beach.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-nightmarket .finger { color: #fff; }
-.quest-box { margin-top: 12px; text-align: left; font-size: 14px; background: #eaf4ff; border-radius: 14px; padding: 8px 12px; }
-.quest-box .qhead { margin: 2px 0 6px; font-weight: bold; }
 .quest { border-top: 1px dashed #b9cde4; padding: 6px 0; }
 .quest:first-of-type { border-top: 0; }
 .quest .qt { font-weight: bold; }
@@ -150,7 +178,6 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .quest .qopts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .quest .qopts button { padding: 4px 8px; font-size: 13px; text-align: left; }
 .quest .qwrong { color: #c44d3a; font-size: 12px; }
-#hide-pet { margin-top: 10px; }
 .text-list button.done { background: #f1f8ec; }
 .done-tag { font-size: 12px; font-weight: normal; color: #3d8b37; margin-left: 4px; white-space: nowrap; }
 
@@ -169,8 +196,6 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .color-choices small { font-size: 12px; }
 
 /* 金幣、商店 */
-.coin-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; background: #fff3c4; border-radius: 14px; padding: 6px 10px; font-size: 16px; }
-.coin-box button { padding: 4px 12px; font-size: 15px; }
 .coins-big { background: #ffcf4d; color: #3b2a20; border-radius: 12px; padding: 2px 14px; font-size: 20px; }
 #s-shop header .ghost { margin-left: auto; }
 .shop { max-width: 1000px; margin: 0 auto; padding: 8px 24px 40px; }
@@ -188,3 +213,18 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .shop-item .need { font-size: 13px; color: #8b7f72; }
 .shop-msg { background: #e6f5df; border: 2px solid #8cc47a; color: #2f6a24; border-radius: 12px; padding: 10px 14px; font-weight: bold; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .shop-msg button { padding: 6px 14px; font-size: 16px; }
+
+/* 任務放進小視窗：一個任務一張藍色卡片 */
+#quest-list .quest { background: #eaf4ff; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; border-top: 0; font-size: 15px; }
+#quest-list .quest .qm { font-size: 13px; }
+/* 視窗比較矮（例如縮小視窗、或 125% 縮放）時，左邊寵物區縮小一點，盡量不用捲 */
+@media (max-height: 700px) {
+  .pet-panel #home-pet { width: 120px; height: 120px; }
+  .pet-panel h2 { font-size: 20px; }
+  .pet-panel p { margin: 2px 0; font-size: 14px; }
+  .menu-grid { gap: 6px; padding-top: 8px; }
+  .menu-grid button { padding: 5px 4px; font-size: 15px; }
+  .pick { gap: 8px; padding: 14px 16px; }
+}
+.choices.modes button small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1000px) { .home { grid-template-columns: 240px minmax(0, 1fr); } }
