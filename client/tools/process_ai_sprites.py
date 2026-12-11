@@ -29,6 +29,8 @@ F = int(os.environ.get("FRAME", 64))
 H_EGG, H_BABY, H_TEEN, H_ADULT = [int(v) for v in os.environ.get('SIZES', '32,30,46,56').split(',')]
 STAGE_H = {'baby': H_BABY, 'teen': H_TEEN, 'adult': H_ADULT}
 SORTED = '已整理'
+# 河豚身體比較圓、開心時會鼓成約 1.6 倍的球，身高設小一點才放得進 64px 格子
+FLOAT_H = {'pufferfish': {'baby': 24, 'teen': 30, 'adult': 36}}
 
 # 舊檔名 → 內部鍵（species/stage/action，設計稿 action = design）
 LEGACY = {
@@ -238,17 +240,22 @@ def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]              # 蛋
 def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
     out = {}
-    for sp in ('chick', 'cat', 'dog'):
+    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish'):
         for st, H in STAGE_H.items():
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
+            if sp in FLOAT_H: H = FLOAT_H[sp][st]
             idle_scale = None
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
-            for a in ('walk', 'happy'):
+            floating = sp in FLOAT_H and idle_scale
+            if floating:   # 河豚：游泳、鼓成球、縮小睡覺都跟待機同倍率，大小變化保留原圖的比例
+                for a in ('walk', 'happy', 'sleep'):
+                    if g(a): src = load(g(a)); out[f'{sp}/{st}/{a}.png'] = place(quads(src), idle_scale, thr=0.004, rows=sheet_rows(src))
+            for a in () if floating else ('walk', 'happy'):
                 if g(a):
                     src = load(g(a)); q = quads(src); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
-            if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
+            if g('sleep') and not floating:   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
                 src = load(g('sleep')); q = quads(src)
                 if g('idle'):
                     iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
