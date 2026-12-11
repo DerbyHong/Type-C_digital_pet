@@ -29,8 +29,12 @@ function anchorFor(kind) {
   const h = b.bottom - b.top;
   return kind === "hat" ? [b.headX, b.top + Math.max(0.05, h * 0.12), 0.3] : [b.headX, b.top + h * 0.45, 0.25];
 }
+// 有些寵物用自己的配件圖（例如企鵝的扁圍巾），清單在 accessories.js
+const ACC_IMAGES = window.PET_ACCESSORY_IMAGES || {};
 function placeOne(el, kind) {
   if (el.hidden) return;
+  const file = (ACC_IMAGES[player.species] || {})[kind] || `${kind}.png`;
+  if (el.dataset.file !== file) { el.dataset.file = file; el.src = `../../assets/items/${file}`; }
   const [x, y, w] = anchorFor(kind);
   const [ax, ay, aw] = ITEM_ANCHOR[kind];
   const size = (w * PET_SIZE * 32) / aw, k = size / 32;
@@ -73,8 +77,8 @@ const named = (line) => line.replaceAll("{name}", userName || "你");
 const EAT_LINES = ["嗯嗯～飼料好香！", "吃飽飽，長大大！", "謝謝你努力打字換來的飼料！", "好好吃！我覺得自己變強了！"];
 const HUNGRY_LINES = ["我肚子餓了～右鍵選「餵飼料」餵我好不好？", "你打字換來的飼料，可以餵我吃嗎？", "咕嚕咕嚕……好想吃飼料喔！"];
 const food = () => (pet && pet.hatched ? pet.food || 0 : 0);
-// 「滿足」的表情：停在開心動畫裡眼睛瞇成 ^^ 的那一格（大部分是第 1 格；成年小狗第 1 格眼睛張開，用第 3 格）
-const CONTENT_FRAME = { "dog/adult": 2 };
+// 「滿足」的表情：停在開心動畫裡眼睛瞇成 ^^ 的那一格（大部分是第 1 格；下面這些第 1 格眼睛張開，改用別格）
+const CONTENT_FRAME = { "dog/adult": 2, "penguin/adult": 1, "pufferfish/baby": 1, "pufferfish/teen": 1, "pufferfish/adult": 1 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
