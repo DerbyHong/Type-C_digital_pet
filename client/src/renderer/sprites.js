@@ -71,8 +71,9 @@
       this.frame = 0; this.img = null; this.facingLeft = false; this.key = "";
       this.timer = null;
     }
-    async set(species, stage, action) {
-      const key = `${species}/${stage}/${action}`;
+    // hold：停在某一格不動（例如吃完點心「滿足」的表情），null 就照常播動畫
+    async set(species, stage, action, hold = null) {
+      const key = `${species}/${stage}/${action}#${hold}`;
       if (key === this.key) return;
       this.key = key;
       let img = await load(spritePath(species, stage, action));
@@ -80,7 +81,7 @@
       if (!img && action !== "idle") img = await load(spritePath(species, stage, "idle")); // 沒有這個動作就用待機
       if (!img && stage.startsWith("egg-")) img = await load(spritePath(species, "egg", action)) || await load(spritePath(species, "egg", "idle"));
       if (this.key !== key) return;
-      this.img = img; this.frame = 0;
+      this.img = img; this.frame = hold == null ? 0 : hold;
       // 實際用到的動作（沒有這個動作的圖時，會改用待機）：配件位置要照它來放
       this.species = species.split("@")[0]; this.stage = stage;
       this.action = img && img.src.endsWith(`/${action}.png`) ? action : "idle";
@@ -89,7 +90,7 @@
       if (this.onchange) this.onchange();
       clearInterval(this.timer);
       this.draw();
-      this.timer = setInterval(() => { this.frame = (this.frame + 1) % 4; this.draw(); }, 1000 / (FPS[action] || 3));
+      if (hold == null) this.timer = setInterval(() => { this.frame = (this.frame + 1) % 4; this.draw(); }, 1000 / (FPS[action] || 3));
     }
     draw() {
       const { ctx, canvas, img } = this;

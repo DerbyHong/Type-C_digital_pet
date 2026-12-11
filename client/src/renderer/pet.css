@@ -32,13 +32,22 @@ body.bubble-below #bubble::after { bottom: auto; top: -9px; border-top: 0; borde
 @keyframes dance { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-10px) rotate(-10deg); } 50% { transform: translateY(0) rotate(0); } 75% { transform: translateY(-10px) rotate(10deg); } }
 .item { position: absolute; width: 48px; height: 48px; image-rendering: pixelated; }
 .item.drop { left: 86px; top: 10px; animation: drop .7s ease-in forwards; }
-.crumb { position: absolute; width: 4px; height: 4px; background: #b8742f; animation: crumb .9s ease-in forwards; }
-@keyframes crumb { from { opacity: 1; transform: translate(0, 0); } to { opacity: 0; transform: translate(var(--dx), 40px); } }
+/* 餅乾屑：先掉到地上（--dx 左右散開、--dy 落到腳邊），停留一陣子再淡掉 */
+.crumb { position: absolute; width: 4px; height: 4px; background: #b8742f; opacity: 0; animation: crumbFall .6s cubic-bezier(.5, 0, 1, .6) forwards, crumbFade 1s ease-in forwards; }
+@keyframes crumbFall { from { opacity: 1; transform: translate(0, 0); } 85% { transform: translate(calc(var(--dx) * .9), var(--dy)); } to { opacity: 1; transform: translate(var(--dx), var(--dy)); } }
+@keyframes crumbFade { from { opacity: 1; transform: translate(var(--dx), var(--dy)); } to { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
+/* 吃完餅乾的滿足表情：圖停在瞇眼那一格，身體慢慢地一呼一吸 */
+#body.content { transform-origin: 50% 100%; animation: content 1.6s ease-in-out infinite; }
+@keyframes content { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.03, .97); } }
+/* 吃完蛋糕：蹲一下、跳起來、落地 */
+#body.hop { transform-origin: 50% 100%; animation: hop .75s ease-out; }
+@keyframes hop { 0% { transform: translateY(0) scale(1, 1); } 18% { transform: translateY(0) scale(1.1, .88); } 50% { transform: translateY(-28px) scale(.95, 1.06); } 80% { transform: translateY(0) scale(1.08, .92); } 100% { transform: translateY(0) scale(1, 1); } }
+.heart.big { font-size: 22px; animation: floatUp 1.6s ease-out forwards; }
 .star { position: absolute; font-size: 16px; color: #ffc83d; animation: floatUp 1.4s ease-out forwards; }
 .ball { position: absolute; width: 40px; height: 40px; image-rendering: pixelated; top: 196px; animation: ball 3.6s ease-in-out forwards; }
 @keyframes ball { 0% { left: -40px; transform: rotate(0); } 25% { left: 150px; top: 170px; transform: rotate(360deg); } 50% { left: 20px; top: 196px; transform: rotate(0); } 75% { left: 150px; top: 176px; transform: rotate(360deg); } 100% { left: 230px; top: 196px; transform: rotate(720deg); } }
 /* 河豚：在水裡輕輕上下漂浮（轉圈、跳舞時先停下來） */
-#body.float:not(.spin):not(.dance) { animation: float 2.4s ease-in-out infinite; }
+#body.float:not(.spin):not(.dance):not(.hop):not(.content) { animation: float 2.4s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .bubble-fx { position: absolute; width: 8px; height: 8px; border: 2px solid #5aa0dc; border-radius: 50%; background: rgba(255,255,255,.5); animation: bubbleUp 2s ease-out forwards; }
 @keyframes bubbleUp { from { opacity: .9; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(6px, -50px) scale(1.2); } }
