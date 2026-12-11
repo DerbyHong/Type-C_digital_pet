@@ -418,3 +418,56 @@ def test_changelog_lists_current_version_first(client):
     assert log[0]["version"] == VERSION  # 發新版時記得在 changelog.json 最上面加一筆
     for v in log:
         assert v["date"] and v["items"] and isinstance(v["client"], bool)
+
+
+def test_coins_and_shop(client, admin):
+    s = make_student(client, admin, "s060")
+    assert client.post("/api/pet", json={"species": "penguin"}, headers=s).status_code == 400  # 企鵝要用買的
+    client.post("/api/pet", json={"species": "chick"}, headers=s)
+    me = client.get("/api/auth/me", headers=s).json()
+    assert (me["coins"], me["owned"]) == (0, [])
+    poem = client.get("/api/texts?language=zh", headers=s).json()[0]
+    body = {"client_id": "coin0001", "text_id": poem["id"], "mode": "text", "started_at": "2026-12-11T09:00:00+08:00",
+            "duration_sec": 90, "correct_units": 18, "wrong_units": 2, "minutes": [{"correct": 12}, {"correct": 6}]}
+    r = client.post("/api/practice", json=body, headers=s).json()
+    assert (r["coins_awarded"], r["coins"]) == (18, 18)  # 打對 1 字 1 枚，文字模式也一樣
+    r = client.post("/api/practice", json=body, headers=s).json()
+    assert r["duplicate"] and r["coins"] == 18  # 補傳不會重複給金幣
+    # 反作弊擋下的那一分鐘不給金幣
+    fast = dict(body, client_id="coin0002", correct_units=20, wrong_units=0, minutes=[{"correct": 120}])
+    assert client.post("/api/practice", json=fast, headers=s).json()["coins_awarded"] == 0
+    # 限時任務也有金幣
+    qs = client.get("/api/quests", headers=s).json()
+    assert all("coins" in q for q in qs)
+
+    shop = client.get("/api/shop", headers=s).json()
+    assert shop["coins"] == 18 and {i["id"] for i in shop["items"]} >= {"pet-penguin", "pet-pufferfish", "bg-snow"}
+    assert client.post("/api/shop/buy", json={"item_id": "bg-snow"}, headers=s).status_code == 400  # 金幣不夠
+    uid = me["id"]
+    assert client.post(f"/api/admin/users/{uid}/coins", json={"add": 2500}, headers=s).status_code == 403
+    assert client.post(f"/api/admin/users/{uid}/coins", json={"add": 2500}, headers=admin).json()["coins"] == 2518
+    r = client.post("/api/shop/buy", json={"item_id": "pet-pufferfish"}, headers=s).json()
+    assert r["coins"] == 518 and r["owned"] == ["pet-pufferfish"]
+    assert [(a["species"], a["name"], a["stage"]) for a in r["album"]] == [("pufferfish", "河豚", "egg")]
+    assert client.post("/api/shop/buy", json={"item_id": "pet-pufferfish"}, headers=s).status_code == 400  # 買過了
+    assert client.post("/api/shop/buy", json={"item_id": "nope"}, headers=s).status_code == 400
+    assert client.post("/api/shop/buy", json={"item_id": "bg-beach"}, headers=s).json()["coins"] == 218
+    me = client.get("/api/auth/me", headers=s).json()
+    assert (me["coins"], me["owned"]) == (218, ["pet-pufferfish", "bg-beach"])
+    # 買到馬上可以叫出來養，練習的經驗值會拿去孵牠
+    r = client.post("/api/pet/swap", json={"album_id": me["album"][0]["id"]}, headers=s).json()
+    assert r["pet"]["species"] == "pufferfish" and r["pet"]["stage"] == "egg"
+    r = client.post("/api/practice", json=dict(body, client_id="coin0003"), headers=s).json()
+    assert r["hatched_now"] and r["pet"]["species"] == "pufferfish"
+    # 老師看得到金幣
+    rows = client.get("/api/staff/students?class_name=301", headers=admin).json()
+    assert next(x for x in rows if x["username"] == "s060")["coins"] == 236
+    d = client.get(f"/api/staff/students/{uid}", headers=admin).json()
+    assert d["coins"] == 236 and d["owned"] == ["河豚", "海邊"]
+    # Lv.15 免費領養只能選小雞、小貓、小狗
+    client.post(f"/api/admin/users/{uid}/pet-test", json={"level": 15}, headers=admin)
+    assert client.post("/api/pet/adopt", json={"species": "penguin"}, headers=s).status_code == 400
+    assert client.post("/api/pet/adopt", json={"species": "dog"}, headers=s).status_code == 200
+    # 刪除寵物：買的寵物紀錄也拿掉（可以再買），背景保留
+    client.delete(f"/api/admin/users/{uid}/pet", headers=admin)
+    assert client.get("/api/auth/me", headers=s).json()["owned"] == ["bg-beach"]

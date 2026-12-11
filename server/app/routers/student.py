@@ -6,9 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..game import ADOPT_LEVEL, COLOR_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
+from ..game import ADOPT_LEVEL, COLOR_LEVEL, HATCH_XP, RENAME_LEVEL, SPECIES, STARTER_SPECIES, album_info, VALID_MODES, completion_bonus, pet_info, score, text_units
 from ..models import Pet, PetAlbum, PracticeSession, Text_, User, now, to_utc_naive
 from .. import quests as Q
+from .. import shop
 from ..security import ready_user
 
 router = APIRouter(prefix="/api", tags=["student"])
@@ -51,7 +52,7 @@ class PetIn(BaseModel):
 
 @router.post("/pet")
 def choose_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
-    if body.species not in SPECIES:
+    if body.species not in STARTER_SPECIES:
         raise HTTPException(400, "請選小雞、小貓或小狗")
     if user.pet:
         raise HTTPException(400, "你已經有寵物了")
@@ -104,7 +105,7 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
             raise HTTPException(409, "紀錄編號重複")
         return {"xp_awarded": existing.xp_awarded, "flagged": existing.flagged,
                 "flag_reasons": existing.flag_reasons, "pet": pet_info(user.pet), "hatched_now": False,
-                "duplicate": True}
+                "coins_awarded": 0, "coins": user.coins or 0, "duplicate": True}
     text = db.get(Text_, body.text_id)
     if not text:
         raise HTTPException(404, "找不到這篇文章")
@@ -145,6 +146,9 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
             hatched_now = True
     food = xp - to_egg
     pet.food = (pet.food or 0) + food
+    # 金幣：每打對 1 個單位 1 枚（被反作弊擋下的那幾分鐘不算），跟經驗值分開
+    coins = valid * shop.COINS_PER_UNIT
+    user.coins = (user.coins or 0) + coins
     quests_done = Q.on_practice(db, user, body.mode, text.language, valid,
                                 min(body.correct_units, units), body.wrong_units, body.completed and not flagged)
     db.commit()
@@ -152,6 +156,7 @@ def submit_practice(body: PracticeIn, user: User = Depends(ready_user), db: Sess
     return {
         "xp_awarded": xp, "bonus_xp": bonus, "valid_units": valid, "flagged": flagged, "flag_reasons": reasons,
         "egg_xp": to_egg, "food_awarded": food, "quests_done": quests_done,
+        "coins_awarded": coins, "coins": user.coins,
         "pet": after, "hatched_now": hatched_now,
         "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"],
         "duplicate": False,
@@ -166,7 +171,7 @@ def adopt_pet(body: PetIn, user: User = Depends(ready_user), db: Session = Depen
         raise HTTPException(400, "你還沒有寵物")
     if pet_info(pet)["level"] < ADOPT_LEVEL:
         raise HTTPException(400, f"寵物升到 Lv.{ADOPT_LEVEL} 才可以領養第二隻寵物喔")
-    if body.species not in SPECIES:
+    if body.species not in STARTER_SPECIES:  # 免費領養只能選小雞、小貓、小狗（企鵝、河豚在商店買）
         raise HTTPException(400, "請選小雞、小貓或小狗")
     user.album.append(PetAlbum(species=pet.species, name=pet.name, xp=pet.xp, hatched=pet.hatched, color=pet.color or ""))
     pet.color = ""
@@ -239,7 +244,7 @@ def feed_pet(body: FeedIn, user: User = Depends(ready_user), db: Session = Depen
     quests_done = Q.on_event(db, user, "feed")
     db.commit()
     after = pet_info(pet)
-    return {"fed": amount, "pet": after, "quests_done": quests_done,
+    return {"fed": amount, "pet": after, "quests_done": quests_done, "coins": user.coins or 0,
             "level_up": after["level"] > before["level"], "stage_up": after["stage"] != before["stage"]}
 
 
@@ -268,7 +273,8 @@ class QuestEvent(BaseModel):
 def quest_event(body: QuestEvent, user: User = Depends(ready_user), db: Session = Depends(get_db)):
     done = Q.on_event(db, user, body.event)
     db.commit()
-    return {"quests_done": done, "pet": pet_info(user.pet), "quests": [Q.quest_info(q) for q in Q.active_quests(db, user)]}
+    return {"quests_done": done, "pet": pet_info(user.pet), "coins": user.coins or 0,
+            "quests": [Q.quest_info(q) for q in Q.active_quests(db, user)]}
 
 
 class QuestAnswer(BaseModel):
@@ -279,5 +285,30 @@ class QuestAnswer(BaseModel):
 def quest_answer(quest_id: int, body: QuestAnswer, user: User = Depends(ready_user), db: Session = Depends(get_db)):
     correct, done = Q.answer(db, user, quest_id, body.choice)
     db.commit()
-    return {"correct": correct, "quests_done": done, "pet": pet_info(user.pet),
+    return {"correct": correct, "quests_done": done, "pet": pet_info(user.pet), "coins": user.coins or 0,
             "quests": [Q.quest_info(q) for q in Q.active_quests(db, user)]}
+
+
+# ---------- 金幣商店 ----------
+
+@router.get("/shop")
+def get_shop(user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    return shop.shop_info(db, user)
+
+
+class BuyIn(BaseModel):
+    item_id: str = Field(max_length=30)
+
+
+@router.post("/shop/buy")
+def shop_buy(body: BuyIn, user: User = Depends(ready_user), db: Session = Depends(get_db)):
+    """用金幣買東西。寵物會以一顆蛋放進寵物相簿（馬上可以叫出來養），背景買了就能用。"""
+    if not user.pet:
+        raise HTTPException(400, "請先選一隻寵物")
+    try:
+        item = shop.buy(db, user, body.item_id, SPECIES)
+    except shop.ShopError as e:
+        raise HTTPException(400, str(e))
+    db.commit()
+    return {"bought": item, "coins": user.coins, "owned": shop.owned(db, user), "album": album_info(user),
+            "shop": shop.shop_info(db, user)}

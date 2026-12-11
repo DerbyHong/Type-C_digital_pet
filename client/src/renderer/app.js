@@ -174,7 +174,7 @@ function renderQuests() {
       ${q.desc ? `<div>${esc(q.desc)}</div>` : ""}
       ${q.question ? `<div>${esc(q.question)}</div><div class="qopts">${q.options.map((o, i) => `<button class="gray" data-q="${q.id}" data-c="${i}">${esc(o)}</button>`).join("")}</div>${questWrong[q.id] ? `<div class="qwrong">不對喔，再想想看！</div>` : ""}` : ""}
       ${q.target > 1 ? `<div class="qbar"><span style="width:${Math.round((q.progress / q.target) * 100)}%"></span></div><div class="qm">${q.progress} / ${q.target}</div>` : ""}
-      <div class="qm">完成可得 🥣${q.reward} 顆・還有 ${q.days_left} 天</div>
+      <div class="qm">完成可得 🥣${q.reward} 顆${q.coins ? `、🪙${q.coins} 枚` : ""}・還有 ${q.days_left} 天</div>
     </div>`).join("");
   $$("#quest-list [data-q]").forEach((b) => (b.onclick = async () => {
     const id = +b.dataset.q;
@@ -203,12 +203,20 @@ $("#rename-form").onsubmit = async (e) => {
   } catch (err) { formError(e.target, err.message); }
 };
 $("#adopt-btn").onclick = showAdopt;
-const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" }];
+// unlock：升級解鎖；shop：在金幣商店買（買到就能用，不用等級）
+const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" },
+  { id: "nightmarket", name: "🏮 夜市", shop: "bg-nightmarket" }, { id: "hotspring", name: "♨️ 北投溫泉", shop: "bg-hotspring" },
+  { id: "snow", name: "⛄ 雪地", shop: "bg-snow" }, { id: "beach", name: "🏖 海邊", shop: "bg-beach" }];
+const owns = (itemId) => ((state.user && state.user.owned) || []).includes(itemId);
+function bgAvailable(b, p) {
+  if (b.shop) return owns(b.shop);
+  return !b.unlock || T.unlocked(p, b.unlock);
+}
 const bgKey = () => `practiceBg:${state.user.username}`;
 function practiceBg() {
   const id = localStorage.getItem(bgKey()) || "none";
   const b = BACKGROUNDS.find((x) => x.id === id);
-  return b && (!b.unlock || T.unlocked(state.user.pet, b.unlock)) ? id : "none";
+  return b && bgAvailable(b, state.user.pet) ? id : "none";
 }
 function renderUnlocks(p) {
   const next = T.nextUnlock(p);
@@ -221,11 +229,12 @@ function renderUnlocks(p) {
     return `<li class="${ok ? "" : "locked"}">${ok ? "✅" : "🔒"} Lv.${u.level} ${esc(u.name)}${ok ? `<br><small class="muted">${esc(u.desc)}</small>` : ""}</li>`;
   }).join("");
   $("#rename-btn").hidden = !T.unlocked(p, "rename") || !$("#rename-form").hidden;
-  const bgOk = T.unlocked(p, "bg-grass");
+  // 有任何一張背景可以用（升級解鎖或商店買的）才顯示；商店還沒買的不列出來，避免太擠
+  const bgOk = BACKGROUNDS.some((b) => b.id !== "none" && bgAvailable(b, p));
   $("#bg-box").hidden = !bgOk;
   if (bgOk) {
     const cur = practiceBg();
-    $("#bg-choices").innerHTML = BACKGROUNDS.map((b) => b.unlock && !T.unlocked(p, b.unlock)
+    $("#bg-choices").innerHTML = BACKGROUNDS.filter((b) => !b.shop || owns(b.shop)).map((b) => !bgAvailable(b, p)
       ? `<button disabled>🔒 ${esc(b.name)}</button>`
       : `<button data-bg="${b.id}" class="${cur === b.id ? "selected" : ""}">${esc(b.name)}</button>`).join("");
     $$("#bg-choices button[data-bg]").forEach((b) => (b.onclick = () => { localStorage.setItem(bgKey(), b.dataset.bg); renderUnlocks(p); }));
@@ -268,6 +277,63 @@ function renderColors(p) {
   });
 }
 
+// ---------- 金幣商店 ----------
+let shopData = null;
+$("#shop-btn").onclick = () => openShop();
+$("#shop-back").onclick = () => { renderHome(); show("home"); };
+async function openShop() {
+  $("#shop-msg").hidden = true;
+  show("shop");
+  if (shopData) renderShop(); // 先用上次的資料畫，再向伺服器拿最新的
+  try { shopData = await api.invoke("shop"); renderShop(); }
+  catch (err) { if (!shopData) { $("#shop-pets").innerHTML = `<p class="error">${esc(err.message)}</p>`; $("#shop-bgs").innerHTML = ""; } }
+}
+function shopCard(it, coins, preview) {
+  const lack = it.price - coins;
+  const btn = it.owned ? `<button disabled>✅ 已經有了</button>`
+    : lack > 0 ? `<button disabled>🪙 ${it.price}</button><span class="need">還差 ${lack} 枚（大約再打對 ${lack} 個字）</span>`
+      : `<button data-buy="${it.id}">🪙 ${it.price} 買下來</button>`;
+  return `<div class="shop-item${it.owned ? " owned" : ""}">${preview}<b>${esc(it.name)}</b><small>${esc(it.desc)}</small>${btn}</div>`;
+}
+function renderShop() {
+  const d = shopData; if (!d) return;
+  $("#shop-coins").textContent = d.coins;
+  const pets = d.items.filter((i) => i.kind === "pet"), bgs = d.items.filter((i) => i.kind === "bg");
+  $("#shop-pets").innerHTML = pets.map((it) => shopCard(it, d.coins, `<canvas width="112" height="112" data-species="${it.species}"></canvas>`)).join("");
+  $("#shop-bgs").innerHTML = bgs.map((it) => shopCard(it, d.coins, `<img class="bg-thumb" src="../../assets/backgrounds/${it.bg}.png" alt="">`)).join("");
+  // 寵物預覽：成熟期開心的樣子（看看養大會變什麼樣）
+  $$("#shop-pets canvas").forEach((c) => drawPet(c, c.dataset.species, "adult", "happy"));
+  $$("#s-shop [data-buy]").forEach((b) => (b.onclick = () => buyItem(d.items.find((i) => i.id === b.dataset.buy), b)));
+}
+async function buyItem(it, btn) {
+  if (!confirm(`要用 ${it.price} 枚金幣買「${it.name}」嗎？買了就不能退喔！`)) return;
+  btn.disabled = true;
+  try {
+    const r = await api.invoke("shop-buy", it.id);
+    shopData = r.shop;
+    state.user.coins = r.coins; state.user.owned = r.owned; state.user.album = r.album;
+    renderShop();
+    const msg = $("#shop-msg");
+    if (it.kind === "pet") {
+      const egg = r.album.find((a) => a.species === it.species && !a.hatched) || r.album[r.album.length - 1];
+      msg.innerHTML = `🎉 買到了！${esc(it.name)}的蛋已經放進寵物相簿。<button id="shop-swap">現在就叫出來養</button><button class="gray" id="shop-later">等一下再說</button>`;
+      $("#shop-swap").onclick = async () => {
+        try {
+          const res = await api.invoke("swap-pet", egg.id);
+          state.user.pet = res.pet; state.user.album = res.album;
+          api.invoke("pet-say", { text: `我是${it.name}的蛋！打字讓我孵出來吧！`, mood: "happy" });
+          renderHome(); show("home");
+        } catch (err) { alert(err.message); }
+      };
+      $("#shop-later").onclick = () => { msg.hidden = true; };
+    } else {
+      localStorage.setItem(bgKey(), it.bg); // 買了就直接換上
+      msg.innerHTML = `🎉 買到了！練習背景已經換成「${esc(it.name)}」，在首頁的「練習背景」可以再換。`;
+    }
+    msg.hidden = false;
+  } catch (err) { btn.disabled = false; alert(err.message); }
+}
+
 // ---------- 首頁 ----------
 $("#logout").onclick = () => api.invoke("logout");
 const MODES = {
@@ -295,6 +361,7 @@ function renderHome() {
     $("#xp-fill").style.width = `${Math.min(100, ((p.xp - p.level_xp_start) / span) * 100)}%`;
     $("#xp-text").textContent = `經驗值 ${p.xp}，再 ${p.level_xp_next - p.xp} 點升到 Lv.${p.level + 1}`;
   }
+  $("#coin-n").textContent = u.coins || 0;
   renderUnlocks(p);
   renderQuests();
   const food = p.hatched ? p.food || 0 : 0;
@@ -401,7 +468,7 @@ function startPractice(text, mode) {
   $("#p-warn").hidden = true;
   const p = state.user && state.user.pet;
   $("#p-xp-label").textContent = p && p.stage === "egg" ? "🥚 孵蛋" : "🥣 飼料";
-  $("#s-practice").classList.remove("bg-grass", "bg-stars");
+  $("#s-practice").classList.remove(...BACKGROUNDS.map((b) => `bg-${b.id}`));
   if (practiceBg() !== "none") $("#s-practice").classList.add(`bg-${practiceBg()}`);
   const body = $("#p-body");
   if (mode === "zhuyin") setupZhuyin(body);
@@ -636,7 +703,8 @@ function showResult(c, duration, res, before) {
   else if (res.error) { xp = "—"; note = `紀錄上傳失敗：${res.error}`; }
   else {
     xp = res.egg_xp ? `🥚+${res.egg_xp}${res.food_awarded ? ` 🥣+${res.food_awarded}` : ""}` : `🥣+${res.food_awarded ?? res.xp_awarded}`;
-    if (res.quests_done && res.quests_done.length) note += `📜 完成限時任務：${res.quests_done.map((d) => `${d.title}（🥣+${d.reward}）`).join("、")}！ `;
+    if (res.coins_awarded) note += `🪙 得到 ${res.coins_awarded} 枚金幣（現在有 ${res.coins} 枚，可以去商店買東西）。 `;
+    if (res.quests_done && res.quests_done.length) note += `📜 完成限時任務：${res.quests_done.map((d) => `${d.title}（🥣+${d.reward}${d.coins ? ` 🪙+${d.coins}` : ""}）`).join("、")}！ `;
     if (res.bonus_xp) note += `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已經算在裡面）。`;
     else if (c.mode === "zhuyin") note += "每打對一個字或標點就有 1 顆飼料，整篇打完還有額外獎勵喔！";
     else if (c.mode !== "text") note += "字母輸入模式得到的飼料是文字輸入模式的一半。";
@@ -646,6 +714,7 @@ function showResult(c, duration, res, before) {
     if (c.pasteBlocked) note += ` ✋ 有 ${c.pasteBlocked} 次貼上被擋下來了，要自己打字喔。`;
   }
   $("#r-xp").textContent = xp;
+  $("#r-coins").textContent = res.offline ? `+${c.correct}?` : res.error ? "—" : `+${res.coins_awarded || 0}`;
   $("#r-note").textContent = note;
   const line = res.offline || res.error ? "我先幫你記下來了！" : petLine(acc, res);
   $("#r-line").textContent = `${pet.name}：「${line}」`;

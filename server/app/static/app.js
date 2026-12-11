@@ -113,6 +113,7 @@ async function renderClasses(selected) {
     { key: "username", label: "學號" },
     { key: "display_name", label: "姓名" },
     { key: "level", label: "等級", render: (r) => r.level ? `Lv.${r.level} ${esc(r.species_name)}（${esc(r.stage_name)}）` : `<span class="muted">尚未領養</span>` },
+    { key: "coins", label: "🪙 金幣" },
     { key: "total_correct", label: "累積正確字數" },
     { key: "accuracy", label: "準確率", render: (r) => r.accuracy == null ? "—" : `${r.accuracy}%` },
     { key: "week_minutes", label: "本週練習（分）" },
@@ -147,8 +148,10 @@ async function renderStudent(id) {
       <div>等級<b>${p ? `Lv.${p.level}（${esc(p.stage_name)}）` : "—"}</b></div>
       <div>經驗值<b>${p ? p.xp : 0}</b></div>
       <div>還沒餵的飼料<b>${p ? p.food || 0 : 0}</b></div>
+      <div>🪙 金幣<b>${d.coins || 0}</b></div>
       <div>練習次數<b>${d.sessions.length}</b></div>
     </div>
+    ${d.owned && d.owned.length ? `<p class="muted" style="margin:12px 0 0">🛒 在商店買過：${d.owned.map(esc).join("、")}</p>` : ""}
     <div class="row" style="margin-top:16px">
       <div class="muted">${d.locked ? "⚠️ 提示問題答錯太多次，帳號已鎖定。" : ""}${d.must_change_password ? "這位學生下次登入時要設定新密碼。" : ""}</div>
       ${d.locked ? `<button class="green" id="unlock">解除鎖定</button>` : ""}
@@ -168,6 +171,11 @@ async function renderStudent(id) {
         <details class="xptable"><summary>各等級需要的經驗值</summary><table><thead><tr><th>等級</th><th>累積經驗值</th><th>階段</th><th>約打幾個字（文字模式）</th></tr></thead><tbody>
         ${LEVELS.map((l) => `<tr class="${p.hatched && p.level === l.level ? "cur" : ""}"><td>Lv.${l.level}</td><td>${l.xp}</td><td>${l.stage}</td><td>${Math.ceil(l.xp / 2)}</td></tr>`).join("")}
         </tbody></table><p class="muted small">蛋：${p.hatch_xp} 點孵化。注音模式、字母模式每個字 1 點，大約要多打一倍。</p></details>` : ""}
+      <div class="row" style="margin-top:12px">
+        <div><label>給金幣（枚，可填負數）</label><input id="t-coins" type="number" value="500"></div>
+        <button id="t-addcoins">給金幣</button>
+        <span class="muted">目前 ${d.coins || 0} 枚。企鵝、河豚 2000 枚，背景 300 枚。</span>
+      </div>
       <div class="row" style="margin-top:12px">
         <button class="gray" id="t-addquest">新增一個限時任務（不用等一天）</button>
         <button class="gray" id="t-clearquest">清除所有限時任務紀錄</button>
@@ -198,6 +206,10 @@ async function renderStudent(id) {
   on("t-setlv", () => petTest({ level: +document.getElementById("t-level").value }));
   on("t-setxp", () => petTest({ xp: +document.getElementById("t-xp").value }));
   on("t-addfood", () => petTest({ add_food: +document.getElementById("t-food").value }));
+  on("t-addcoins", async () => {
+    try { const r = await api(`/api/admin/users/${id}/coins`, { json: { add: +document.getElementById("t-coins").value } }); toast(`金幣現在是 ${r.coins} 枚`); renderStudent(id); }
+    catch (err) { toast(err.message); }
+  });
   const questTest = async (action) => {
     try { const qs = await api(`/api/admin/users/${id}/quest-test`, { json: { action } }); toast(action === "clear" ? "已清除限時任務" : `目前有 ${qs.length} 個限時任務：${qs.map((q) => q.title).join("、")}`); }
     catch (err) { toast(err.message); }

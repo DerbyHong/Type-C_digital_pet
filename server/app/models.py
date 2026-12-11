@@ -35,6 +35,7 @@ class User(Base):
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)
+    coins: Mapped[int] = mapped_column(Integer, default=0)  # 金幣（跟經驗值、飼料分開，用來在商店買東西）
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     pet: Mapped["Pet | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
@@ -72,6 +73,17 @@ class PetAlbum(Base):
     hatched: Mapped[bool] = mapped_column(Boolean, default=True)  # 換回來的蛋也可以放進相簿
     color: Mapped[str] = mapped_column(String(20), default="")
     graduated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class Purchase(Base):
+    """商店買過的東西（內容清單在 shop.py）。同一樣東西只能買一次。"""
+    __tablename__ = "purchases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[str] = mapped_column(String(30))
+    price: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class Quest(Base):

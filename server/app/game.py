@@ -26,7 +26,9 @@ STAGE_NAMES = {"egg": "蛋", "baby": "幼年期", "teen": "成長期", "adult": 
 # 伺服器要把關的解鎖（其他解鎖只影響學生端畫面，清單在 client/src/shared/unlocks.js）
 RENAME_LEVEL = 2   # Lv2 可以幫寵物取名
 ADOPT_LEVEL = 15   # Lv15 可以領養第二隻寵物
-SPECIES = {"chick": "小雞", "cat": "小貓", "dog": "小狗"}
+SPECIES = {"chick": "小雞", "cat": "小貓", "dog": "小狗", "penguin": "企鵝", "pufferfish": "河豚"}
+# 一開始選寵物、Lv.15 免費領養第二隻時，只能選這三種（企鵝、河豚要用金幣在商店買）
+STARTER_SPECIES = ("chick", "cat", "dog")
 
 
 def xp_for_level(level: int) -> int:

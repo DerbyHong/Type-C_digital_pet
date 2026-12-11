@@ -82,8 +82,13 @@ const CONTENT_FRAME = { "dog/adult": 2, "penguin/adult": 1, "pufferfish/baby": 1
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stageKey = () => (pet.stage === "egg" ? "egg" : pet.stage);
 
+// 不會走路的寵物（河豚）：「走路」時只在原地游動，不移動位置；平常身體會輕輕上下漂浮
+const FLOATERS = new Set(["pufferfish"]);
+const floats = () => !!(pet && pet.stage !== "egg" && FLOATERS.has(pet.species));
+
 function render() {
   if (!pet) return;
+  bodyEl.classList.toggle("float", floats() && action !== "sleep" && action !== "content");
   const stage = petVisualStage(pet, liveXp);
   if (action === "content") player.set(petSkin(pet), stage, "happy", CONTENT_FRAME[`${pet.species}/${stage}`] ?? 0);
   else player.set(petSkin(pet), stage, pet.stage === "egg" && action === "walk" ? "idle" : action);
@@ -275,7 +280,7 @@ setInterval(async () => {
   if (moodUntil && now >= moodUntil) { moodUntil = 0; action = "idle"; render(); }
   if (action === "walk") {
     if (now > walkUntil) { action = "idle"; nextWalk = now + 6000 + Math.random() * 12000; render(); return; }
-    if (!home || !pos) return;
+    if (!home || !pos || floats()) return; // 河豚原地游泳
     const want = Math.min(home.x + ROAM_X, Math.max(home.x - ROAM_X, pos.x + walkDir));
     const wantY = Math.min(home.y + ROAM_Y, Math.max(home.y - ROAM_Y, pos.y + walkDy));
     const r = applyMove(await api.invoke("pet-move-to", { x: want, y: wantY }));
@@ -354,3 +359,13 @@ function rubCheck(e) {
     if (rub.turns >= 4 && now > rub.cooldown) { rub.turns = 0; rub.cooldown = now + 3000; interact.pet(); api.invoke("quest-event", "pet"); }
   }
 }
+
+// 河豚偶爾吐泡泡
+setInterval(() => {
+  if (!floats() || action === "sleep" || Math.random() < 0.5) return;
+  const b = document.createElement("div");
+  b.className = "bubble-fx";
+  const head = PET_TOP + Math.round(((player.box || {}).top || 0.3) * PET_SIZE);
+  b.style.left = `${player.facingLeft ? 50 : 160}px`; b.style.top = `${head + 20}px`;
+  fx.appendChild(b); setTimeout(() => b.remove(), 2000);
+}, 1500);

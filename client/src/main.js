@@ -173,14 +173,15 @@ async function loadQuests() {
 // 有任務完成時，讓寵物說一聲（只用對話框，不跳視窗打擾上課）
 function announceQuests(done) {
   if (!done || !done.length) return;
-  say(`任務完成：${done.map((d) => d.title).join("、")}！得到 ${done.reduce((a, d) => a + d.reward, 0)} 顆飼料！`, "happy");
+  const coins = done.reduce((a, d) => a + (d.coins || 0), 0);
+  say(`任務完成：${done.map((d) => d.title).join("、")}！得到 ${done.reduce((a, d) => a + d.reward, 0)} 顆飼料${coins ? `和 ${coins} 枚金幣` : ""}！`, "happy");
 }
 // 寵物身上的動作（摸摸、拖曳、右鍵、哄睡、叫醒）：只有剛好有對應的任務時才告訴伺服器
 async function questEvent(ev) {
   if (!session || !(session.quests || []).some((q) => q.event === ev)) return;
   try {
     const r = await call("POST", "/api/quests/event", { event: ev });
-    session.user.pet = r.pet; session.quests = r.quests;
+    session.user.pet = r.pet; session.quests = r.quests; setCoins(r.coins);
     announceQuests(r.quests_done);
     broadcast();
   } catch { /* 連不上就算了 */ }
@@ -210,6 +211,9 @@ async function setColor(color) {
   say("換新顏色了！好看嗎？", "happy");
   return pet;
 }
+
+// 金幣（伺服器回傳的最新數字）
+function setCoins(coins) { if (session && typeof coins === "number") session.user.coins = coins; }
 
 function showMain() {
   refreshMe();
@@ -283,7 +287,7 @@ const handlers = {
   "quest-event": (ev) => questEvent(ev),
   "quest-answer": async ({ id, choice }) => {
     const r = await call("POST", `/api/quests/${id}/answer`, { choice });
-    session.user.pet = r.pet; session.quests = r.quests;
+    session.user.pet = r.pet; session.quests = r.quests; setCoins(r.coins);
     announceQuests(r.quests_done);
     broadcast();
     return r;
@@ -312,7 +316,7 @@ const handlers = {
     payload.client_id = payload.client_id || crypto.randomUUID();
     try {
       const res = await call("POST", "/api/practice", payload);
-      session.user.pet = res.pet;
+      session.user.pet = res.pet; setCoins(res.coins);
       if (res.quests_done && res.quests_done.length) await loadQuests();
       broadcast();
       return res;
@@ -330,7 +334,7 @@ const handlers = {
   // 把飼料餵給寵物（amount 不填 = 全部餵完）。飼料要餵了才會變成經驗值
   "feed-food": async (amount) => {
     const res = await call("POST", "/api/pet/feed", amount ? { amount } : {});
-    session.user.pet = res.pet;
+    session.user.pet = res.pet; setCoins(res.coins);
     if (res.quests_done && res.quests_done.length) { await loadQuests(); announceQuests(res.quests_done); }
     broadcast();
     if (tray) tray.rebuild();
@@ -354,6 +358,19 @@ const handlers = {
     session.user.pet = res.pet; session.user.album = res.album;
     broadcast();
     return res;
+  },
+  // 金幣商店
+  "shop": async () => {
+    const r = await call("GET", "/api/shop");
+    setCoins(r.coins);
+    return r;
+  },
+  "shop-buy": async (itemId) => {
+    const r = await call("POST", "/api/shop/buy", { item_id: itemId });
+    setCoins(r.coins); session.user.owned = r.owned; session.user.album = r.album;
+    broadcast();
+    say(r.bought.kind === "pet" ? `哇！買了一顆${r.bought.name}的蛋！在寵物相簿裡喔！` : `買了新的練習背景「${r.bought.name}」！`, "happy");
+    return r;
   },
   "pet-act": ({ a, arg }) => { if (petWin) petWin.webContents.send("pet:act", { a, arg }); },
   "pet-say": ({ text, mood }) => say(text, mood),
