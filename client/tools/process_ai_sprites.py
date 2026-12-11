@@ -66,8 +66,8 @@ def identify(src, items, log):
         p = os.path.join(src, name)
         if not name.lower().endswith('.png') or not os.path.isfile(p): continue
         if name in LEGACY: known[LEGACY[name]] = p; continue
-        m = re.match(r'^([A-Z]\d+)(?![0-9])', name)
-        if m and m.group(1) in ids: named[m.group(1)] = p; continue
+        m = re.match(r'^([A-Za-z]\d+)(?![0-9])', name)   # 大小寫都可以（k11-new.png = K11）
+        if m and m.group(1).upper() in ids: named[m.group(1).upper()] = p; continue
         new.append(p)
     if os.path.isdir(sdir):   # 已整理的圖優先於舊檔名
         for name in sorted(os.listdir(sdir)):
@@ -134,6 +134,14 @@ def downsample(rgba, scale):
     rgb = Image.fromarray(rgba).convert('RGB')
     q = rgb.quantize(colors=28, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     pal = np.array(q.getpalette()[:28 * 3]).reshape(-1, 3)
+    if ACCENT:   # 小面積的特色色（項圈、鈴鐺、綠眼睛）會被大面積的毛色吃掉：另外用八叉樹找出差很多的顏色補進調色盤
+        oc = rgb.quantize(colors=28, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        opal = np.array(oc.getpalette()[:28 * 3]).reshape(-1, 3)
+        extra = [c for c in opal if np.sqrt(((pal - c) ** 2).sum(1)).min() > 45]
+        if extra:
+            pal = np.vstack([pal] + extra)
+            pi = Image.new('P', (1, 1)); pi.putpalette([int(v) for v in pal.ravel()] + [0] * (768 - pal.size))
+            q = rgb.quantize(palette=pi, dither=Image.Dither.NONE)
     qi = np.asarray(q).astype(int)
     qi = np.where(rgba[..., 3] > 100, qi, -1)
     dark = pal.sum(1) < 230
@@ -158,7 +166,17 @@ def sheet_rows(rgba):
     h, w = rgba.shape[:2]
     return [0, 0, 1, 1] if w < 1.4 * h else [0, 0, 0, 0]
 
-def quads(rgba):
+def trim_edges(cell):
+    """切線剛好切到隔壁格的小裝飾（驚嘆號、Zzz）時，碰到左右邊的小碎片拿掉。"""
+    lab, sizes = components(cell)
+    if len(sizes) == 0: return cell
+    bad = [i + 1 for i, sz in enumerate(sizes) if sz < 0.03 * sizes.max() and
+           ((lab[:, 0] == i + 1).any() or (lab[:, -1] == i + 1).any())]
+    if not bad: return cell
+    out = cell.copy(); out[np.isin(lab, bad)] = 0
+    return out
+
+def quads(rgba, pick=None):
     """取出 4 格動畫。正方形圖 = 2×2；橫長條 = 一排 N 格（自動判斷 4/6/8 格，多於 4 格就平均挑 4 格）。"""
     h, w = rgba.shape[:2]
     if w < 1.4 * h:
@@ -179,8 +197,9 @@ def quads(rgba):
         win = col[lo:hi]; m = win.min(); idx = np.nonzero(win == m)[0]
         cuts.append(lo + int(idx[len(idx) // 2]))
     cuts.append(x1)
-    cells = [rgba[:, cuts[k]:cuts[k + 1]] for k in range(n)]
-    pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
+    cells = [trim_edges(rgba[:, cuts[k]:cuts[k + 1]]) for k in range(n)]
+    if pick and max(pick) < n: pass   # 指定要哪 4 格（見 FRAME_PICK）
+    else: pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
     return [cells[i] for i in pick]
 
 def place(frames_src, scale, mode='big', thr=0.03, _fit=False, rows=None):
@@ -235,21 +254,33 @@ def bob_frames(b): return [b, shift(b, 0, 1), b, shift(b, 0, 1)]          # 待�
 def hop_frames(b): return [b, shift(b, 0, -2), shift(b, 0, -3), shift(b, 0, -1)]  # 開心：小跳
 def wobble(b): return [b, shift(b, 1, 0), b, shift(b, -1, 0)]              # 蛋：左右晃
 
+# 要保留小面積特色色的寵物階段（畫了項圈、鈴鐺的新圖）。其他維持原本的顏色處理，避免已經做好的圖變樣。
+ACCENT_STAGES = {'cat/adult'}
+ACCENT = False
+
+# 長條動畫表（8 格）指定用哪 4 格（從 0 數）。沒列的就平均挑。
+# 成年小貓睡覺 K15：第 1～2 格是「眼睛張開→慢慢閉上」的入睡過程，循環播放時不能出現睜眼，
+# 所以只用閉眼的第 3、4、7、8 格（4、8 有 Zzz，交替出現）。
+FRAME_PICK = {'cat/adult/sleep': [2, 3, 6, 7],
+              'cat/adult/happy': [1, 2, 3, 4]}   # 開心 K14：瞇眼→起跳→跳最高→落地（第 1 格瞇眼，吃餅乾的滿足臉也用它）
+
 def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
+    global ACCENT
     out = {}
     for sp in ('chick', 'cat', 'dog'):
         for st, H in STAGE_H.items():
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
+            ACCENT = f'{sp}/{st}' in ACCENT_STAGES
             idle_scale = None
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
                 out[f'{sp}/{st}/idle.png'] = place(q, idle_scale, thr=0.004, rows=sheet_rows(src))
             for a in ('walk', 'happy'):
                 if g(a):
-                    src = load(g(a)); q = quads(src); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
+                    src = load(g(a)); q = quads(src, FRAME_PICK.get(f'{sp}/{st}/{a}')); out[f'{sp}/{st}/{a}.png'] = place(q, scale_for_frames(q, H), thr=0.004, rows=sheet_rows(src))
             if g('sleep'):   # 躺下比較矮：用寬度對齊（睡姿寬度 ≈ 站姿寬度 × 1.15），每張圖的放大倍率不同也不怕
-                src = load(g('sleep')); q = quads(src)
+                src = load(g('sleep')); q = quads(src, FRAME_PICK.get(f'{sp}/{st}/sleep'))
                 if g('idle'):
                     iq = quads(load(g('idle'))); bx = bbox(keep(iq[0], 'main'))
                     target_w = (bx[2] - bx[0]) * idle_scale * 1.15
@@ -261,6 +292,7 @@ def build(src_by_key):
                 d = load(g('design')); base = still(d, scale_for(d, H))
                 if not g('idle'): out[f'{sp}/{st}/idle.png'] = bob_frames(base)
                 if not g('happy'): out[f'{sp}/{st}/happy.png'] = hop_frames(base)
+    ACCENT = False
     if src_by_key.get('egg/plain/design'):
         e = load(src_by_key['egg/plain/design']); egg = still(e, scale_for(e, H_EGG))
         out['egg/idle.png'] = [egg, egg, shift(egg, 1, 0), egg]
