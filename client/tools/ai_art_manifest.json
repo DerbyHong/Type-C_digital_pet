@@ -830,6 +830,26 @@
    "action": null,
    "label": "背景 海邊",
    "en": "BACKGROUND BEACH"
+  },
+  {
+   "id": "I7",
+   "chat": "fishacc",
+   "kind": "item",
+   "species": "item",
+   "stage": "hat-fish",
+   "action": null,
+   "label": "河豚 水手帽",
+   "en": "ITEM SAILOR HAT"
+  },
+  {
+   "id": "I8",
+   "chat": "fishacc",
+   "kind": "item",
+   "species": "item",
+   "stage": "scarf-fish",
+   "action": null,
+   "label": "河豚 領結",
+   "en": "ITEM BOW TIE"
   }
  ]
 }

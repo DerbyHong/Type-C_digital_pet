@@ -308,7 +308,8 @@ def build(src_by_key):
     for k in PINK_MOUTH & set(res): res[k] = pink_mouth(res[k])
     for key, p in src_by_key.items():   # 道具 32×32、背景 480×300，放在 pets 旁邊的 items/、backgrounds/
         if key.startswith('item/'):
-            res['../items/' + key[5:] + '.png'] = item_sprite(load(p), bottom=key == 'item/hat')
+            name = key[5:]
+            res['../items/' + name + '.png'] = item_fit(load(p), ITEM_FIT[name]) if name in ITEM_FIT else item_sprite(load(p), bottom=name == 'hat')
         elif key.startswith('bg/'):
             res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
     return res
@@ -354,6 +355,15 @@ def item_sprite(rgba, bottom=False):
     c = Image.new('RGBA', (IT, IT))
     x = (IT - sm.width) // 2; y = IT - sm.height if bottom else (IT - sm.height) // 2
     c.alpha_composite(sm, (x, y)); return c
+
+# 寵物專用配件：照 pet.js 的掛點擺（帽子 = 圓頂中間 x13、底部 y30、寬 23；圍巾類 = 中間 x16、上緣 y2、寬 30）
+ITEM_FIT = {'hat-fish': (23, 13, 'bottom', 30), 'scarf-fish': (30, 16, 'top', 2)}
+def item_fit(rgba, fit):
+    w, cx, mode, yy = fit
+    r = keep(rgba, 'big'); x0, y0, x1, y1 = bbox(r)
+    sm = Image.fromarray(downsample(r[y0:y1, x0:x1], w / (x1 - x0)))
+    c = Image.new('RGBA', (IT, IT))
+    c.alpha_composite(sm, (max(0, cx - sm.width // 2), yy - sm.height if mode == 'bottom' else yy)); return c
 
 BG_W, BG_H = 480, 300
 def background(im):
