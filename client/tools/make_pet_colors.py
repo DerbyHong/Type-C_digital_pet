@@ -28,11 +28,15 @@ def is_fur(sp, h, l, s):
         return s <= 0.22 and 0.30 <= l <= 0.86
     if sp == "chick":  # 黃色羽毛；不含橘色的嘴巴和腳、紅雞冠
         return 37 <= h <= 60 and 0.45 <= l <= 0.86 and s >= 0.45
+    if sp == "penguin":  # 灰藍色的絨毛（幼年）和深藍色的背、頭、翅膀；不含白肚子、橘色嘴巴和腳、深咖啡輪廓
+        return 200 <= h <= 290 and s <= 0.35 and 0.22 <= l <= 0.88
     return False
 
 
 # 每種寵物原本毛色的平均亮度（換色時以它為中心，保留原本的明暗變化）
-SOURCE_L = {"dog": 0.60, "cat": 0.66, "chick": 0.62}
+SOURCE_L = {"dog": 0.60, "cat": 0.66, "chick": 0.62,
+            # 企鵝幼年是淺灰絨毛、長大變深藍，每個階段各自保留深淺；下面 COLORS 的亮度以成熟期為準
+            "penguin": {"baby": 0.66, "teen": 0.32, "adult": 0.31}}
 
 # 顏色：(id, 名稱, 色相, 飽和度, 亮度中心, 明暗對比倍數)
 COLORS = {
@@ -57,6 +61,13 @@ COLORS = {
         ("mint", "薄荷綠", 150, 0.45, 0.68, 0.9),
         ("brown", "可可", 28, 0.55, 0.46, 1.0),
     ],
+    "penguin": [
+        ("sky", "天空藍", 205, 0.50, 0.45, 1.0),
+        ("pink", "草莓粉", 340, 0.50, 0.50, 1.0),
+        ("lavender", "薰衣草", 270, 0.35, 0.45, 1.0),
+        ("mint", "薄荷綠", 165, 0.40, 0.42, 1.0),
+        ("chocolate", "巧克力", 25, 0.40, 0.34, 1.0),
+    ],
 }
 
 
@@ -65,7 +76,7 @@ def chick_tail(h, l, s):
     return 24 <= h < 37 and 0.38 <= l <= 0.70 and s >= 0.5
 
 
-def recolor(img, sp, color):
+def recolor(img, sp, color, stage=None):
     _, _, hue, sat, lc, contrast = color
     src = img.convert("RGBA")
     px = src.load()
@@ -74,8 +85,13 @@ def recolor(img, sp, color):
     fw = src.width // 2
     hls = {}
 
+    src_l = SOURCE_L[sp]
+    if isinstance(src_l, dict):
+        lc = lc + src_l[stage] - src_l["adult"]
+        src_l = src_l[stage]
+
     def new_color(l):
-        nl = min(0.95, max(0.12, lc + (l - SOURCE_L[sp]) * contrast))
+        nl = min(0.95, max(0.12, lc + (l - src_l) * contrast))
         nr, ng, nb = colorsys.hls_to_rgb(hue / 360, nl, sat)
         return (round(nr * 255), round(ng * 255), round(nb * 255))
 
@@ -127,7 +143,7 @@ def build(preview_dir=None):
                         continue
                     dst = PETS / sp / "colors" / c[0] / st / f"{ac}.png"
                     dst.parent.mkdir(parents=True, exist_ok=True)
-                    recolor(Image.open(srcf), sp, c).save(dst, optimize=True)
+                    recolor(Image.open(srcf), sp, c, st).save(dst, optimize=True)
         if preview_dir:
             preview(sp, colors, Path(preview_dir))
     (PETS / "colors.js").write_text(
