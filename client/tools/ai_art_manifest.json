@@ -490,6 +490,366 @@
    "action": null,
    "label": "背景 星空",
    "en": "background stars"
+  },
+  {
+   "id": "P01",
+   "chat": "penguin",
+   "kind": "design",
+   "species": "penguin",
+   "stage": "baby",
+   "action": null,
+   "label": "企鵝 幼年期 設計稿",
+   "en": "BABY stage DESIGN"
+  },
+  {
+   "id": "P02",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "baby",
+   "action": "idle",
+   "label": "企鵝 幼年期 待機",
+   "en": "BABY stage IDLE sprite sheet"
+  },
+  {
+   "id": "P03",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "baby",
+   "action": "walk",
+   "label": "企鵝 幼年期 搖擺走路",
+   "en": "BABY stage WALK sprite sheet"
+  },
+  {
+   "id": "P04",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "baby",
+   "action": "happy",
+   "label": "企鵝 幼年期 開心",
+   "en": "BABY stage HAPPY sprite sheet"
+  },
+  {
+   "id": "P05",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "baby",
+   "action": "sleep",
+   "label": "企鵝 幼年期 睡覺",
+   "en": "BABY stage SLEEP sprite sheet"
+  },
+  {
+   "id": "P06",
+   "chat": "penguin",
+   "kind": "design",
+   "species": "penguin",
+   "stage": "teen",
+   "action": null,
+   "label": "企鵝 成長期 設計稿",
+   "en": "TEEN (young) stage DESIGN"
+  },
+  {
+   "id": "P07",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "teen",
+   "action": "idle",
+   "label": "企鵝 成長期 待機",
+   "en": "TEEN (young) stage IDLE sprite sheet"
+  },
+  {
+   "id": "P08",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "teen",
+   "action": "walk",
+   "label": "企鵝 成長期 搖擺走路",
+   "en": "TEEN (young) stage WALK sprite sheet"
+  },
+  {
+   "id": "P09",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "teen",
+   "action": "happy",
+   "label": "企鵝 成長期 開心",
+   "en": "TEEN (young) stage HAPPY sprite sheet"
+  },
+  {
+   "id": "P10",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "teen",
+   "action": "sleep",
+   "label": "企鵝 成長期 睡覺",
+   "en": "TEEN (young) stage SLEEP sprite sheet"
+  },
+  {
+   "id": "P11",
+   "chat": "penguin",
+   "kind": "design",
+   "species": "penguin",
+   "stage": "adult",
+   "action": null,
+   "label": "企鵝 成熟期 設計稿",
+   "en": "ADULT stage DESIGN"
+  },
+  {
+   "id": "P12",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "adult",
+   "action": "idle",
+   "label": "企鵝 成熟期 待機",
+   "en": "ADULT stage IDLE sprite sheet"
+  },
+  {
+   "id": "P13",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "adult",
+   "action": "walk",
+   "label": "企鵝 成熟期 搖擺走路",
+   "en": "ADULT stage WALK sprite sheet"
+  },
+  {
+   "id": "P14",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "adult",
+   "action": "happy",
+   "label": "企鵝 成熟期 開心",
+   "en": "ADULT stage HAPPY sprite sheet"
+  },
+  {
+   "id": "P15",
+   "chat": "penguin",
+   "kind": "sheet",
+   "species": "penguin",
+   "stage": "adult",
+   "action": "sleep",
+   "label": "企鵝 成熟期 睡覺",
+   "en": "ADULT stage SLEEP sprite sheet"
+  },
+  {
+   "id": "F01",
+   "chat": "pufferfish",
+   "kind": "design",
+   "species": "pufferfish",
+   "stage": "baby",
+   "action": null,
+   "label": "河豚 幼年期 設計稿",
+   "en": "BABY stage DESIGN"
+  },
+  {
+   "id": "F02",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "baby",
+   "action": "idle",
+   "label": "河豚 幼年期 待機",
+   "en": "BABY stage IDLE sprite sheet"
+  },
+  {
+   "id": "F03",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "baby",
+   "action": "walk",
+   "label": "河豚 幼年期 游泳",
+   "en": "BABY stage SWIM (walk) sprite sheet"
+  },
+  {
+   "id": "F04",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "baby",
+   "action": "happy",
+   "label": "河豚 幼年期 開心",
+   "en": "BABY stage HAPPY sprite sheet"
+  },
+  {
+   "id": "F05",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "baby",
+   "action": "sleep",
+   "label": "河豚 幼年期 睡覺",
+   "en": "BABY stage SLEEP sprite sheet"
+  },
+  {
+   "id": "F06",
+   "chat": "pufferfish",
+   "kind": "design",
+   "species": "pufferfish",
+   "stage": "teen",
+   "action": null,
+   "label": "河豚 成長期 設計稿",
+   "en": "TEEN (young) stage DESIGN"
+  },
+  {
+   "id": "F07",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "teen",
+   "action": "idle",
+   "label": "河豚 成長期 待機",
+   "en": "TEEN (young) stage IDLE sprite sheet"
+  },
+  {
+   "id": "F08",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "teen",
+   "action": "walk",
+   "label": "河豚 成長期 游泳",
+   "en": "TEEN (young) stage SWIM (walk) sprite sheet"
+  },
+  {
+   "id": "F09",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "teen",
+   "action": "happy",
+   "label": "河豚 成長期 開心",
+   "en": "TEEN (young) stage HAPPY sprite sheet"
+  },
+  {
+   "id": "F10",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "teen",
+   "action": "sleep",
+   "label": "河豚 成長期 睡覺",
+   "en": "TEEN (young) stage SLEEP sprite sheet"
+  },
+  {
+   "id": "F11",
+   "chat": "pufferfish",
+   "kind": "design",
+   "species": "pufferfish",
+   "stage": "adult",
+   "action": null,
+   "label": "河豚 成熟期 設計稿",
+   "en": "ADULT stage DESIGN"
+  },
+  {
+   "id": "F12",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "adult",
+   "action": "idle",
+   "label": "河豚 成熟期 待機",
+   "en": "ADULT stage IDLE sprite sheet"
+  },
+  {
+   "id": "F13",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "adult",
+   "action": "walk",
+   "label": "河豚 成熟期 游泳",
+   "en": "ADULT stage SWIM (walk) sprite sheet"
+  },
+  {
+   "id": "F14",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "adult",
+   "action": "happy",
+   "label": "河豚 成熟期 開心",
+   "en": "ADULT stage HAPPY sprite sheet"
+  },
+  {
+   "id": "F15",
+   "chat": "pufferfish",
+   "kind": "sheet",
+   "species": "pufferfish",
+   "stage": "adult",
+   "action": "sleep",
+   "label": "河豚 成熟期 睡覺",
+   "en": "ADULT stage SLEEP sprite sheet"
+  },
+  {
+   "id": "B3",
+   "chat": "bg2",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "nightmarket",
+   "action": null,
+   "label": "背景 夜市",
+   "en": "BACKGROUND NIGHT MARKET"
+  },
+  {
+   "id": "B4",
+   "chat": "bg2",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "hotspring",
+   "action": null,
+   "label": "背景 北投溫泉",
+   "en": "BACKGROUND HOT SPRING"
+  },
+  {
+   "id": "B5",
+   "chat": "bg2",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "snow",
+   "action": null,
+   "label": "背景 雪地",
+   "en": "BACKGROUND SNOW"
+  },
+  {
+   "id": "B6",
+   "chat": "bg2",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "beach",
+   "action": null,
+   "label": "背景 海邊",
+   "en": "BACKGROUND BEACH"
+  },
+  {
+   "id": "I7",
+   "chat": "fishacc",
+   "kind": "item",
+   "species": "item",
+   "stage": "hat-fish",
+   "action": null,
+   "label": "河豚 水手帽",
+   "en": "ITEM SAILOR HAT"
+  },
+  {
+   "id": "I8",
+   "chat": "fishacc",
+   "kind": "item",
+   "species": "item",
+   "stage": "scarf-fish",
+   "action": null,
+   "label": "河豚 領結",
+   "en": "ITEM BOW TIE"
   }
  ]
 }
