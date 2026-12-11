@@ -305,12 +305,45 @@ def build(src_by_key):
         out[f'egg/{k}/happy.png'] = hop_frames(b)
         out[f'egg/{k}/sleep.png'] = [b] * 4
     res = {k: sheet(v) for k, v in out.items()}
+    for k in PINK_MOUTH & set(res): res[k] = pink_mouth(res[k])
     for key, p in src_by_key.items():   # 道具 32×32、背景 480×300，放在 pets 旁邊的 items/、backgrounds/
         if key.startswith('item/'):
             res['../items/' + key[5:] + '.png'] = item_sprite(load(p), bottom=key == 'item/hat')
         elif key.startswith('bg/'):
             res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
     return res
+
+def pink_mouth(sheet_img):
+    """河豚張開的小嘴巴：改成深色小圈圈、中間一格肉色（老師要的）。閉著的嘴（一點或一條橫線）不動。"""
+    im=np.array(sheet_img.convert('RGBA')).astype(int)
+    H,W=im.shape[:2]; fw=W//2
+    for fy in range(2):
+      for fx in range(2):
+        a=im[fy*fw:(fy+1)*fw, fx*fw:(fx+1)*fw]
+        op=a[...,3]>100
+        dark=op&(a[...,:3].sum(-1)<200)
+        # 內部：四周都不透明
+        inner=ndimage.binary_erosion(op,iterations=2)
+        lab,n=ndimage.label(dark&inner)
+        comps=[(np.argwhere(lab==i)) for i in range(1,n+1)]
+        eyes=[c for c in comps if len(c)>=6]
+        if len(eyes)<2: continue
+        eyes=sorted(eyes,key=lambda c:-len(c))[:2]
+        ey=max(c[:,0].max() for c in eyes); ex0=min(c[:,1].min() for c in eyes); ex1=max(c[:,1].max() for c in eyes)
+        cand=[c for c in comps if len(c)<6 and c[:,0].min()>=ey-1 and ex0-2<=c[:,1].mean()<=ex1+2]
+        if not cand: continue
+        m=min(cand,key=lambda c:c[:,0].min())
+        h=m[:,0].max()-m[:,0].min()+1; w=m[:,1].max()-m[:,1].min()+1
+        if len(m)>=2 and not (h==1 and w>=2 and len(m)==w):   # 張開（不是一條橫線）
+            cy=int(round(m[:,0].mean())); cx=int(round(m[:,1].mean()))
+            D=a[m[0][0],m[0][1]].copy()
+            for y,x in m: a[y,x]=a[cy,cx-3]  # 先擦掉
+            for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)): a[cy+dy,cx+dx]=D
+            a[cy,cx]=[232,128,120,255]
+    return Image.fromarray(im.astype('uint8'))
+
+# 要把張開的嘴巴改成肉色的動作表
+PINK_MOUTH = {'pufferfish/adult/idle.png', 'pufferfish/adult/walk.png'}
 
 IT = int(os.environ.get('ITEM', 32))
 def item_sprite(rgba, bottom=False):
