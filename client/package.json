@@ -1,7 +1,7 @@
 {
   "name": "type-c",
   "productName": "Type-C 打字寵物",
-  "version": "0.6.5",
+  "version": "0.6.8",
   "description": "Type-C 打字練習小寵物（學生端）",
   "main": "src/main.js",
   "private": true,

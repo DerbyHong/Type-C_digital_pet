@@ -306,6 +306,7 @@ def build(src_by_key):
         out[f'egg/{k}/sleep.png'] = [b] * 4
     res = {k: sheet(v) for k, v in out.items()}
     for k in PINK_MOUTH & set(res): res[k] = pink_mouth(res[k])
+    for k in set(SPECKS) & set(res): res[k] = drop_specks(res[k], SPECKS[k])
     for key, p in src_by_key.items():   # 道具 32×32、背景 480×300，放在 pets 旁邊的 items/、backgrounds/
         if key.startswith('item/'):
             name = key[5:]
@@ -342,6 +343,17 @@ def pink_mouth(sheet_img):
             for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)): a[cy+dy,cx+dx]=D
             a[cy,cx]=[232,128,120,255]
     return Image.fromarray(im.astype('uint8'))
+
+# 要清掉零星小點（ChatGPT 畫的 z 縮小後只剩 1、2 格，看起來像髒點）的動作表
+SPECKS = {'pufferfish/adult/sleep.png': (0,)}   # 動作表 → 要清的格（0 = 左上那格）
+def drop_specks(img, frames, max_px=8):
+    a = np.array(img.convert('RGBA')); fw = a.shape[1] // 2
+    for f in frames:
+        cell = a[(f // 2) * fw:(f // 2 + 1) * fw, (f % 2) * fw:(f % 2 + 1) * fw]
+        lab, n = ndimage.label(cell[..., 3] > 0)
+        for i in range(1, n + 1):
+            if (lab == i).sum() <= max_px: cell[lab == i] = 0
+    return Image.fromarray(a)
 
 # 要把張開的嘴巴改成肉色的動作表
 PINK_MOUTH = {'pufferfish/adult/idle.png', 'pufferfish/adult/walk.png'}
