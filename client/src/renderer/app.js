@@ -213,8 +213,8 @@ $("#rename-form").onsubmit = async (e) => {
 };
 $("#adopt-btn").onclick = () => { closeModal(); showAdopt(); };
 
-// ---------- 首頁小視窗（任務、相簿、解鎖、裝扮） ----------
-const MODAL_TITLES = { quests: "📜 限時任務", album: "📖 寵物相簿", unlocks: "🎁 等級解鎖", dress: "🎨 裝扮" };
+// ---------- 首頁小視窗（任務、相簿、解鎖、外觀） ----------
+const MODAL_TITLES = { quests: "📜 限時任務", album: "📖 寵物相簿", unlocks: "🎁 等級解鎖", dress: "✨ 外觀" };
 function openModal(name) {
   $("#modal-title").textContent = MODAL_TITLES[name];
   $$("#home-modal [data-panel]").forEach((d) => (d.hidden = d.dataset.panel !== name));
@@ -360,7 +360,7 @@ async function buyItem(it, btn) {
       $("#shop-later").onclick = () => { msg.hidden = true; };
     } else {
       localStorage.setItem(bgKey(), it.bg); // 買了就直接換上
-      msg.innerHTML = `🎉 買到了！練習背景已經換成「${esc(it.name)}」，在首頁按「🎨 裝扮」可以再換。`;
+      msg.innerHTML = `🎉 買到了！練習背景已經換成「${esc(it.name)}」，在首頁按「✨ 外觀」可以再換。`;
     }
     msg.hidden = false;
   } catch (err) { btn.disabled = false; alert(err.message); }
@@ -371,7 +371,7 @@ $("#logout").onclick = () => api.invoke("logout");
 const MODES = {
   zh: [{ id: "zhuyin", name: "注音輸入模式", desc: "一個一個按注音、聲調和標點，打完整篇有獎勵！" },
     { id: "text", name: "文字輸入模式", desc: "用微軟注音打出整篇文章，經驗值比較多！" }],
-  en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按，適合剛開始練習。" },
+  en: [{ id: "letter", name: "字母輸入模式", desc: "一個字母一個字母照著按，打完整篇有獎勵！" },
     { id: "text", name: "文字輸入模式", desc: "照著打出英文句子，經驗值比較多！" }],
 };
 // 文章清單：先用手上的舊清單馬上畫出來，同時在背景向伺服器拿新的，有變才重畫（不會閃一下「載入中…」）
@@ -594,7 +594,13 @@ function drawZhuyin(wrongCode) {
 function setupLetter(body) {
   const d = new T.LetterDrill(current.text.content);
   current.drill = d; current.units = d.units;
-  body.innerHTML = `<div class="target en" id="target">${d.chars.map((ch, i) => `<span class="ch" data-i="${i}">${ch === " " ? "&nbsp;" : esc(ch)}</span>`).join("")}</div>
+  // 每個單字（連同後面的空白）包成一組，換行只會發生在單字之間，不會把 music 切成 mus／ic
+  const groups = [];
+  d.chars.forEach((ch, i) => {
+    if (!groups.length || d.wordOf[i] !== d.wordOf[i - 1]) groups.push([]);
+    groups[groups.length - 1].push(`<span class="ch" data-i="${i}">${ch === " " ? "&nbsp;" : esc(ch)}</span>`);
+  });
+  body.innerHTML = `<div class="target en letters" id="target">${groups.map((g) => `<span class="w">${g.join("")}</span>`).join("")}</div>
     <div class="finger" id="finger"></div>${keyboardHTML(false)}`;
   current.letterBad = new Set();
   drawLetter();
@@ -739,7 +745,7 @@ function showResult(c, duration, res, before) {
     if (res.quests_done && res.quests_done.length) note += `📜 完成限時任務：${res.quests_done.map((d) => `${esc(d.title)}（🥣+${d.reward}${d.coins ? ` ${COIN}+${d.coins}` : ""}）`).join("、")}！ `;
     if (res.bonus_xp) note += `🎁 整篇打完了！額外獎勵 +${res.bonus_xp}（已經算在裡面）。`;
     else if (c.mode === "zhuyin") note += "每打對一個字或標點就有 1 顆飼料，整篇打完還有額外獎勵喔！";
-    else if (c.mode !== "text") note += "字母輸入模式得到的飼料是文字輸入模式的一半。";
+    else if (c.mode === "letter") note += "每打對一個單字就有 1 顆飼料，整篇打完還有額外獎勵喔！";
     if (res.food_awarded) note += " 飼料要餵給寵物吃，才會變成經驗值喔！（按下面的按鈕，或在桌面寵物上按右鍵）";
     const speed = (res.flag_reasons || []).filter((r) => r.includes("分鐘"));
     if (speed.length) note += ` ⚠️ ${esc(speed.join("；"))}，那幾分鐘不算經驗值。`;

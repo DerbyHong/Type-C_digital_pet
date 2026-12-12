@@ -170,7 +170,7 @@ async function renderStudent(id) {
       ${p ? `<div class="xpinfo"><b>目前：</b>${p.hatched ? describeXp(p.xp, 0) : describeXp(p.xp, p.hatch_xp)}・飼料 ${p.food || 0} 顆</div>
         <details class="xptable"><summary>各等級需要的經驗值</summary><table><thead><tr><th>等級</th><th>累積經驗值</th><th>階段</th><th>約打幾個字（文字模式）</th></tr></thead><tbody>
         ${LEVELS.map((l) => `<tr class="${p.hatched && p.level === l.level ? "cur" : ""}"><td>Lv.${l.level}</td><td>${l.xp}</td><td>${l.stage}</td><td>${Math.ceil(l.xp / 2)}</td></tr>`).join("")}
-        </tbody></table><p class="muted small">蛋：${p.hatch_xp} 點孵化。注音模式、字母模式每個字 1 點，大約要多打一倍。</p></details>` : ""}
+        </tbody></table><p class="muted small">蛋：${p.hatch_xp} 點孵化。注音模式、字母模式每個字 1 點，整篇打完再加總字數的一半。</p></details>` : ""}
       <div class="row" style="margin-top:12px">
         <div><label>給金幣（枚，可填負數）</label><input id="t-coins" type="number" value="500"></div>
         <button id="t-addcoins">給金幣</button>

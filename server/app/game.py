@@ -1,7 +1,7 @@
 """經驗值、等級、成長階段與反作弊規則。學生端只負責顯示，數字一律以伺服器計算為準。"""
 
 # 每打對一個單位（中文 1 字／英文 1 單字）得到的經驗值
-XP_PER_UNIT = {"text": 2, "zhuyin": 1, "letter": 1}  # 注音／字母模式是文字模式的 0.5 倍
+XP_PER_UNIT = {"text": 2, "zhuyin": 1, "letter": 1}  # 注音／字母模式每單位是文字模式的一半，整篇打完另有獎勵（completion_bonus）
 
 VALID_MODES = {"zh": {"text", "zhuyin"}, "en": {"text", "letter"}}
 
@@ -105,8 +105,9 @@ def text_units(language: str, content: str, mode: str = "text") -> int:
 
 
 def completion_bonus(mode: str, total_units: int) -> int:
-    """注音輸入模式整篇打完，依文章長度給額外經驗值（約一半）。"""
-    return -(-total_units // 2) if mode == "zhuyin" else 0
+    """注音／字母輸入模式整篇打完，依文章長度給額外經驗值（約一半）。
+    這樣英文兩種模式的得分比例就跟中文一樣（文字模式 2 點；注音／字母模式 1 點＋打完再加一半）。"""
+    return -(-total_units // 2) if mode in ("zhuyin", "letter") else 0
 
 
 def is_cjk(ch: str) -> bool:
