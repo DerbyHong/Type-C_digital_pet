@@ -197,8 +197,8 @@
   }
 
   function xpFor(mode, units) { return units * (mode === "text" ? 2 : 1); }
-  /** 注音輸入模式整篇打完的額外獎勵（要和伺服器 completion_bonus 一致） */
-  function completionBonus(mode, totalUnits) { return mode === "zhuyin" ? Math.ceil(totalUnits / 2) : 0; }
+  /** 注音／字母輸入模式整篇打完的額外獎勵（要和伺服器 completion_bonus 一致） */
+  function completionBonus(mode, totalUnits) { return mode === "zhuyin" || mode === "letter" ? Math.ceil(totalUnits / 2) : 0; }
 
   return { PUNCT_KEYS, PUNCT_SHIFT, ZHUYIN_KEYS, KEY_TO_SYMBOL, KEYBOARD_ROWS, FINGER, FINGER_NAMES, zhuyinToKeys, isCJK, ZhuyinDrill, LetterDrill, compareChinese, compareEnglish, MinuteTracker, LIMITS, xpFor, completionBonus };
 });

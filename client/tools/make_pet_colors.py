@@ -22,8 +22,9 @@ ACTIONS = ["idle", "walk", "happy", "sleep"]
 
 def is_fur(sp, h, l, s):
     """這個顏色算不算毛（h: 0～360 度，l、s: 0～1）。"""
-    if sp == "dog":   # 焦糖色的毛和比較深的耳朵；不含深色輪廓、奶油色的臉和肚子、紅項圈
-        return 12 <= h <= 42 and 0.30 <= l <= 0.76 and s >= 0.35
+    if sp == "dog":   # 焦糖色的毛和比較深的耳朵；不含深色輪廓、奶油色的臉和肚子、腮紅
+        return (12 <= h <= 42 and 0.30 <= l <= 0.76 and s >= 0.35
+                and not dog_cream(h, l, s) and not dog_blush(h, l, s))
     if sp == "cat":   # 灰色虎斑（幾乎沒有彩度）；不含白腳、粉紅耳朵、綠眼睛、深色輪廓
         return s <= 0.22 and 0.30 <= l <= 0.86
     if sp == "chick":  # 黃色羽毛；不含橘色的嘴巴和腳、紅雞冠
@@ -40,14 +41,23 @@ SOURCE_L = {"dog": 0.60, "cat": 0.66, "chick": 0.62,
             # 企鵝幼年是淺灰絨毛、長大變深藍，每個階段各自保留深淺；下面 COLORS 的亮度以成熟期為準
             "penguin": {"baby": 0.66, "teen": 0.32, "adult": 0.31}, "pufferfish": 0.72}
 
-# 顏色：(id, 名稱, 色相, 飽和度, 亮度中心, 明暗對比倍數)
+# 顏色：(id, 名稱, 色相, 飽和度, 亮度中心, 明暗對比倍數[, 搭配色])
+# 搭配色（目前只有狗狗用）：cream＝臉、胸口、腳掌的淺色 (色相, 飽和度, 亮度中心, 對比)；
+#   line＝輪廓線和眼睛 (色相, 飽和度, 亮度倍數)；blush＝腮紅 (色相, 飽和度, 亮度)。沒寫就保留原圖的顏色。
 COLORS = {
     "dog": [
         ("chocolate", "巧克力", 22, 0.45, 0.40, 1.0),
-        ("cream", "奶油", 40, 0.60, 0.80, 0.6),
-        ("silver", "銀灰", 215, 0.10, 0.64, 1.0),
-        ("pink", "草莓粉", 345, 0.65, 0.74, 0.8),
-        ("sky", "天空藍", 205, 0.55, 0.66, 0.9),
+        # 奶油：淡金色的毛＋比較深的耳朵，臉和胸口換成白色，才分得出層次
+        ("cream", "奶油", 38, 0.62, 0.72, 1.5,
+         {"cream": (40, 0.50, 0.95, 0.5), "line": (22, 0.45, 1.0), "blush": (8, 0.80, 0.76)}),
+        # 黑白（id 沿用 silver，已經選過的同學會自動變成黑白）：黑色的背和耳朵、白色的臉和胸口、黑色輪廓
+        ("silver", "黑白", 220, 0.10, 0.26, 0.8,
+         {"cream": (210, 0.12, 0.95, 0.5), "line": (220, 0.20, 0.45), "blush": (350, 0.75, 0.80)}),
+        ("pink", "草莓粉", 345, 0.65, 0.74, 0.8,
+         {"cream": (350, 0.70, 0.93, 0.5), "line": (340, 0.40, 1.0), "blush": (350, 0.85, 0.72)}),
+        # 天空藍：藍色的毛、淡藍白色的臉和胸口、深藍色輪廓
+        ("sky", "天空藍", 205, 0.62, 0.62, 1.0,
+         {"cream": (200, 0.70, 0.93, 0.5), "line": (215, 0.50, 1.0), "blush": (350, 0.75, 0.80)}),
     ],
     "cat": [
         ("orange", "橘子", 28, 0.80, 0.62, 1.0),
@@ -80,13 +90,29 @@ COLORS = {
 }
 
 
+def dog_cream(h, l, s):
+    """狗狗臉、胸口、腳掌、尾巴尖的奶油色（搭配色）。"""
+    return 18 <= h <= 40 and l >= 0.72
+
+
+def dog_blush(h, l, s):
+    """狗狗的粉橘色腮紅：每種毛色都保留。"""
+    return h <= 22.5 and l >= 0.62 and s >= 0.75
+
+
+def dog_line(h, l, s):
+    """狗狗的深咖啡色輪廓線和眼睛。"""
+    return l < 0.27 and h <= 40
+
+
 def chick_tail(h, l, s):
     """成熟期雞的尾巴羽毛有比較深的橘色，顏色跟嘴巴、腳一樣，只能用位置分辨（見 recolor）。"""
     return 24 <= h < 37 and 0.38 <= l <= 0.70 and s >= 0.5
 
 
 def recolor(img, sp, color, stage=None):
-    _, _, hue, sat, lc, contrast = color
+    _, _, hue, sat, lc, contrast = color[:6]
+    extra = color[6] if len(color) > 6 else {}
     src = img.convert("RGBA")
     px = src.load()
     out = src.copy()
@@ -131,11 +157,25 @@ def recolor(img, sp, color, stage=None):
                         fur = x < left + (right - left) * 0.5 and y < bottom - (bottom - top) * 0.2
                     if fur:
                         op[x, y] = (*new_color(l), a)
+                    elif "cream" in extra and sp == "dog" and dog_cream(h, l, s):
+                        ch, cs, cl, cc = extra["cream"]
+                        op[x, y] = (*hls_rgb(ch, cl + (l - 0.86) * cc, cs), a)
+                    elif "blush" in extra and sp == "dog" and dog_blush(h, l, s):
+                        bh, bs, bl = extra["blush"]
+                        op[x, y] = (*hls_rgb(bh, bl + (l - 0.70), bs), a)
+                    elif "line" in extra and sp == "dog" and dog_line(h, l, s):
+                        lh, ls_, lk = extra["line"]
+                        op[x, y] = (*hls_rgb(lh, l * lk, ls_), a)
     return out
 
 
+def hls_rgb(hue, l, sat):
+    r, g, b = colorsys.hls_to_rgb(hue / 360, min(0.97, max(0.05, l)), sat)
+    return (round(r * 255), round(g * 255), round(b * 255))
+
+
 def swatch(color):
-    _, _, hue, sat, lc, _ = color
+    _, _, hue, sat, lc, _ = color[:6]
     r, g, b = colorsys.hls_to_rgb(hue / 360, lc, sat)
     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
