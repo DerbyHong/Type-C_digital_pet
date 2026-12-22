@@ -15,6 +15,9 @@ ADMIN_PASSWORD = os.environ.get("TYPEC_ADMIN_PASSWORD", "admin1234")
 # 登入憑證有效天數（學生端斷線補傳也靠它，所以給長一點）
 TOKEN_DAYS = int(os.environ.get("TYPEC_TOKEN_DAYS", "7"))
 
+# 每個學生帳號保留最近幾次登入紀錄（IP、時間）
+LOGIN_RECORDS_KEPT = 5
+
 # 連續答錯提示問題幾次就鎖定
 HINT_MAX_FAILS = 5
 

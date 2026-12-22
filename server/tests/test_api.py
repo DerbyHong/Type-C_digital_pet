@@ -77,19 +77,19 @@ def test_hint_reset_and_lock(client, admin):
 
 
 def test_teacher_sees_only_own_class(client, admin):
-    s1 = make_student(client, admin, "s101", "301")
-    make_student(client, admin, "s201", "401")
-    client.post("/api/admin/users", json={"username": "t301", "role": "teacher", "teacher_classes": "301"},
+    s1 = make_student(client, admin, "s101", "501")
+    make_student(client, admin, "s201", "601")
+    client.post("/api/admin/users", json={"username": "t501", "role": "teacher", "teacher_classes": "501"},
                 headers=admin)
-    h, _ = login(client, "t301", "t301")
+    h, _ = login(client, "t501", "t501")
     t = {"Authorization": f"Bearer {client.post('/api/auth/setup', json={'new_password': 'teach1'}, headers=h).json()['token']}"}
     client.cookies.clear()
-    assert client.get("/api/staff/classes", headers=t).json() == ["301"]
-    assert client.get("/api/staff/students?class_name=401", headers=t).status_code == 403
-    rows = client.get("/api/staff/students?class_name=301", headers=t).json()
+    assert client.get("/api/staff/classes", headers=t).json() == ["501"]
+    assert client.get("/api/staff/students?class_name=601", headers=t).status_code == 403
+    rows = client.get("/api/staff/students?class_name=501", headers=t).json()
     assert [r["username"] for r in rows] == ["s101"]
     sid = rows[0]["id"]
-    other = client.get("/api/staff/students?class_name=401", headers=admin).json()[0]["id"]
+    other = client.get("/api/staff/students?class_name=601", headers=admin).json()[0]["id"]
     assert client.get(f"/api/staff/students/{other}", headers=t).status_code == 404
 
     client.post("/api/pet", json={"species": "cat"}, headers=s1)
@@ -460,7 +460,7 @@ def test_coins_and_shop(client, admin):
     r = client.post("/api/practice", json=dict(body, client_id="coin0003"), headers=s).json()
     assert r["hatched_now"] and r["pet"]["species"] == "pufferfish"
     # 老師看得到金幣
-    rows = client.get("/api/staff/students?class_name=301", headers=admin).json()
+    rows = client.get("/api/staff/students?class_name=501", headers=admin).json()
     assert next(x for x in rows if x["username"] == "s060")["coins"] == 236
     d = client.get(f"/api/staff/students/{uid}", headers=admin).json()
     assert d["coins"] == 236 and d["owned"] == ["河豚", "海邊"]
@@ -471,3 +471,85 @@ def test_coins_and_shop(client, admin):
     # 刪除寵物：買的寵物紀錄也拿掉（可以再買），背景保留
     client.delete(f"/api/admin/users/{uid}/pet", headers=admin)
     assert client.get("/api/auth/me", headers=s).json()["owned"] == ["bg-beach"]
+
+
+def _set_class(client, admin, username, class_name, new_username=None):
+    u = next(x for x in client.get("/api/admin/users", headers=admin).json() if x["username"] == username)
+    r = client.put(f"/api/admin/users/{u['id']}", headers=admin,
+                   json={"username": new_username or username, "display_name": "x", "class_name": class_name})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_middle_grades_use_id_as_password(client, admin):
+    for name, cls in [("m1", "101"), ("m3", "301"), ("m4", "４０３")]:
+        client.post("/api/admin/users", json={"username": name, "class_name": cls}, headers=admin)
+        h, d = login(client, name, name)
+        assert not d["user"]["must_change_password"]
+        assert client.post("/api/pet", json={"species": "cat"}, headers=h).status_code == 200
+        assert client.post("/api/auth/setup", headers=h, json={"new_password": "abcd1", "hint_question_id": 1,
+                                                                "hint_answer": "a"}).status_code == 400
+        r = client.get(f"/api/auth/hint?username={name}")
+        assert r.status_code == 400 and "學號" in r.json()["detail"]
+    # 班級空白、五六年級、老師都要設定密碼
+    for name, cls, role in [("b0", "", "student"), ("b5", "501", "student"), ("b6", "601", "student"), ("tt", "301", "teacher")]:
+        client.post("/api/admin/users", json={"username": name, "class_name": cls, "role": role}, headers=admin)
+        h, d = login(client, name, name)
+        assert d["user"]["must_change_password"]
+        client.cookies.clear()
+        assert client.get("/api/quests", headers=h).status_code == 403
+
+
+def test_promotion_and_class_correction(client, admin):
+    client.post("/api/admin/users", json={"username": "p1", "class_name": "401"}, headers=admin)
+    h, _ = login(client, "p1", "p1")
+    client.post("/api/pet", json={"species": "dog"}, headers=h)
+    data = "學號,姓名,班級\np1,小明,501\n".encode()
+    client.post("/api/admin/users/import", files={"file": ("u.csv", io.BytesIO(data), "text/csv")}, headers=admin)
+    h, d = login(client, "p1", "p1")
+    assert d["user"]["must_change_password"] and not d["user"]["has_hint"] and d["user"]["pet"]["species"] == "dog"
+    r = client.post("/api/auth/setup", headers=h, json={"new_password": "mine12", "hint_question_id": 1, "hint_answer": "a"})
+    assert r.status_code == 200 and not r.json()["user"]["must_change_password"]
+    # 升六年級不受影響
+    _set_class(client, admin, "p1", "601")
+    assert not login(client, "p1", "mine12")[1]["user"]["must_change_password"]
+    # 班級改回中年級：密碼變回學號；改學號時密碼跟著改
+    assert _set_class(client, admin, "p1", "302")["id_login"]
+    assert client.post("/api/auth/login", json={"username": "p1", "password": "mine12"}).status_code == 400
+    login(client, "p1", "p1")
+    _set_class(client, admin, "p1", "302", "p2")
+    login(client, "p2", "p2")
+
+
+def test_startup_resets_middle_grade_passwords(client, admin):
+    from app.db import SessionLocal
+    from app.main import reset_id_logins
+    from app.models import User
+    make_student(client, admin, "k3")
+    make_student(client, admin, "k5")
+    with SessionLocal() as db:  # 模擬舊版資料：三年級學生自己改過密碼
+        db.query(User).filter_by(username="k3").one().class_name = "301"
+        db.commit()
+        reset_id_logins(db)
+    assert not login(client, "k3", "k3")[1]["user"]["has_hint"]
+    assert login(client, "k5", "pw1234")[1]["user"]["has_hint"]
+
+
+def test_login_records(client, admin, monkeypatch):
+    from app import login_log
+    client.post("/api/admin/users", json={"username": "r1", "class_name": "301"}, headers=admin)
+    for i in range(7):
+        client.post("/api/auth/login", json={"username": "r1", "password": "r1", "client_ip": f"192.168.5.{i}",
+                                             "computer": f"PC{i}"})
+    client.post("/api/auth/login", json={"username": "r1", "password": "wrong"})
+    client.cookies.clear()
+    sid = client.get("/api/staff/students?class_name=301", headers=admin).json()[0]["id"]
+    logins = client.get(f"/api/staff/students/{sid}", headers=admin).json()["logins"]
+    assert [(x["ip"], x["computer"]) for x in logins] == [(f"192.168.5.{i}", f"PC{i}") for i in (6, 5, 4, 3, 2)]
+    assert logins[0]["at"]
+    monkeypatch.setattr(login_log, "docker_gateway", lambda: "172.18.0.1")
+    assert login_log.pick_ip("172.18.0.1", "192.168.5.9") == "192.168.5.9"
+    assert login_log.pick_ip("172.18.0.1", "") == ""  # 只看得到 Docker 閘道：不要顯示假的 IP
+    assert login_log.pick_ip("::ffff:192.168.5.8", "亂寫") == "192.168.5.8"
+    uid = client.post("/api/admin/users/delete-bulk", json={"ids": [sid]}, headers=admin)
+    assert uid.json()["deleted"] == 1

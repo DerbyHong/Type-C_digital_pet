@@ -6,11 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import config, shop
+from .. import config, login_log, shop
 from ..db import get_db
 from ..game import pet_info
 from ..models import PracticeSession, User, now
-from ..security import can_see_student, hash_secret, staff_user
+from ..security import can_see_student, set_id_password, staff_user
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
 
@@ -85,7 +85,7 @@ def students(class_name: str, user: User = Depends(staff_user), db: Session = De
             "total_correct": a["correct"], "accuracy": round(a["correct"] * 100 / total, 1) if total else None,
             "week_minutes": round((week.get(s.id) or 0) / 60, 1), "last_practice": to_local_str(a["last"]),
             "sessions": a["count"], "flags": flags.get(s.id, 0), "locked": s.locked,
-            "must_change_password": s.must_change_password,
+            "must_change_password": s.needs_setup, "id_login": s.id_login,
         })
     return out
 
@@ -109,7 +109,7 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
     return {
         "id": st.id, "username": st.username, "display_name": st.display_name, "class_name": st.class_name,
         "seat_no": st.seat_no,
-        "locked": st.locked, "must_change_password": st.must_change_password, "pet": pet_info(st.pet),
+        "locked": st.locked, "must_change_password": st.needs_setup, "id_login": st.id_login, "pet": pet_info(st.pet),
         "coins": st.coins or 0, "owned": [shop.BY_ID[i]["name"] for i in shop.owned(db, st) if i in shop.BY_ID],
         "sessions": [{
             "started_at": to_local_str(s.started_at), "mode": MODE_NAMES.get(s.mode, s.mode),
@@ -119,15 +119,14 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
         } for s in sessions[:300]],
         "common_mistakes": [{"item": k, "count": v} for k, v in mistakes.most_common(15)],
         "weekly": weekly,
+        "logins": [{"at": to_local_str(r.created_at), "ip": r.ip, "computer": r.computer}
+                   for r in login_log.recent(db, st.id)],
     }
 
 
 def reset_password(st: User) -> None:
-    """重設成預設密碼（＝帳號），下次登入一定要改。"""
-    st.password_hash = hash_secret(st.username)
-    st.must_change_password = True
-    st.locked = False
-    st.hint_fail_count = 0
+    """重設成預設密碼（＝帳號），下次登入一定要改（一到四年級不用改，密碼一直是學號）。"""
+    set_id_password(st)
     st.token_version += 1
 
 
@@ -136,7 +135,8 @@ def staff_reset_password(student_id: int, user: User = Depends(staff_user), db: 
     st = _get_student(student_id, user, db)
     reset_password(st)
     db.commit()
-    return {"ok": True, "message": f"已把 {st.username} 的密碼重設成帳號本身，學生登入後要設定新密碼"}
+    after = "密碼就是學號" if st.id_login else "學生登入後要設定新密碼"
+    return {"ok": True, "message": f"已把 {st.username} 的密碼重設成帳號本身，{after}"}
 
 
 @router.post("/students/{student_id}/unlock")
