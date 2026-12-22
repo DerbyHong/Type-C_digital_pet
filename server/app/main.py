@@ -11,7 +11,7 @@ from .backup import backup_on_upgrade
 from .db import Base, SessionLocal, engine
 from .routers import admin, auth, staff, student
 from .models import User
-from .security import sync_id_login
+from .security import set_id_password
 from .seed import seed
 from .version import VERSION
 
@@ -42,9 +42,15 @@ def migrate():
 
 
 def reset_id_logins(db):
-    """一到四年級的學生一律用學號當密碼：之前自己改過密碼的，伺服器啟動時改回學號。"""
+    """只做一次：從 v0.7.2 以前的版本更新時，把一到四年級的密碼統一改回學號。
+    做過就在資料庫記下來（user_version = 1），之後重新啟動或更新，都不會動到學生自己改的密碼。"""
+    if engine.dialect.name != "sqlite" or db.scalar(text("PRAGMA user_version")) >= 1:
+        return
     for u in db.scalars(select(User).where(User.role == "student")):
-        sync_id_login(u)
+        if u.id_login and (u.custom_password or u.hint_question_id is not None):
+            set_id_password(u)
+    db.flush()
+    db.execute(text("PRAGMA user_version = 1"))
     db.commit()
 
 

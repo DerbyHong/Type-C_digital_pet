@@ -513,25 +513,88 @@ def test_promotion_and_class_correction(client, admin):
     # 升六年級不受影響
     _set_class(client, admin, "p1", "601")
     assert not login(client, "p1", "mine12")[1]["user"]["must_change_password"]
-    # 班級改回中年級：密碼變回學號；改學號時密碼跟著改
-    assert _set_class(client, admin, "p1", "302")["id_login"]
-    assert client.post("/api/auth/login", json={"username": "p1", "password": "mine12"}).status_code == 400
+    # 班級改回中年級：自訂的密碼保留；老師重設後變回學號，這時改學號密碼會跟著改
+    assert _set_class(client, admin, "p1", "302")["custom_password"]
+    login(client, "p1", "mine12")
+    uid = next(x["id"] for x in client.get("/api/admin/users", headers=admin).json() if x["username"] == "p1")
+    client.post(f"/api/admin/users/{uid}/reset-password", headers=admin)
     login(client, "p1", "p1")
     _set_class(client, admin, "p1", "302", "p2")
     login(client, "p2", "p2")
 
 
+def test_change_password_all_grades(client, admin):
+    def change(h, old, new):
+        r = client.post("/api/auth/change-password", json={"old_password": old, "new_password": new}, headers=h)
+        client.cookies.clear()
+        return r
+
+    client.post("/api/admin/users", json={"username": "c3", "class_name": "401"}, headers=admin)
+    h, d = login(client, "c3", "c3")
+    client.cookies.clear()
+    assert d["user"]["uses_default_password"]
+    assert "舊密碼不對" in change(h, "nope", "sunny1").json()["detail"]
+    assert change(h, "c3", "c3c3").status_code == 200
+    h = {"Authorization": f"Bearer {login(client, 'c3', 'c3c3')[1]['token']}"}
+    client.cookies.clear()
+    assert "舊密碼一樣" in change(h, "c3c3", "c3c3").json()["detail"]
+    r = change(h, "c3c3", "sunny1")
+    assert r.status_code == 200 and not r.json()["user"]["must_change_password"]
+    assert client.get("/api/quests", headers=h).status_code == 401  # 舊的登入失效
+    h = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert client.get("/api/auth/me", headers=h).json()["id_login"]
+    assert client.get("/api/auth/hint?username=c3").status_code == 404  # 忘記密碼：請老師重設
+    row = client.get("/api/staff/students?class_name=401", headers=admin).json()[0]
+    assert row["custom_password"] and not row["id_login"] and not row["must_change_password"]
+    # 重新匯入（還是四年級）不會動到自訂密碼
+    data = "學號,姓名,班級\nc3,小明,402\n".encode()
+    client.post("/api/admin/users/import", files={"file": ("u.csv", io.BytesIO(data), "text/csv")}, headers=admin)
+    login(client, "c3", "sunny1")
+    # 升五年級：密碼保留，只補設提示問題
+    _set_class(client, admin, "c3", "501")
+    h, d = login(client, "c3", "sunny1")
+    client.cookies.clear()
+    assert d["user"]["must_change_password"] and d["user"]["needs_hint_only"]
+    assert client.get("/api/quests", headers=h).status_code == 403
+    assert client.post("/api/auth/setup", json={}, headers=h).status_code == 400
+    r = client.post("/api/auth/setup", json={"hint_question_id": 1, "hint_answer": "a"}, headers=h)
+    client.cookies.clear()
+    assert r.status_code == 200 and not r.json()["user"]["must_change_password"]
+    assert client.post("/api/auth/setup", json={"new_password": "hack99"}, headers=h).status_code == 400
+    login(client, "c3", "sunny1")
+    # 五年級也可以變更；還沒設定完的要先設定
+    s = make_student(client, admin, "c5")
+    assert change(s, "pw1234", "newer1").status_code == 200
+    login(client, "c5", "newer1")
+    client.post("/api/admin/users", json={"username": "c6", "class_name": "601"}, headers=admin)
+    h, _ = login(client, "c6", "c6")
+    client.cookies.clear()
+    assert change(h, "c6", "newer1").status_code == 403
+
+
 def test_startup_resets_middle_grade_passwords(client, admin):
     from app.db import SessionLocal
-    from app.main import reset_id_logins
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+
+    from app.main import app, reset_id_logins
     from app.models import User
     make_student(client, admin, "k3")
     make_student(client, admin, "k5")
     with SessionLocal() as db:  # 模擬舊版資料：三年級學生自己改過密碼
         db.query(User).filter_by(username="k3").one().class_name = "301"
+        db.execute(text("PRAGMA user_version = 0"))
         db.commit()
         reset_id_logins(db)
-    assert not login(client, "k3", "k3")[1]["user"]["has_hint"]
+    h, d = login(client, "k3", "k3")
+    client.cookies.clear()
+    assert not d["user"]["has_hint"]
+    # 之後自己改的密碼，伺服器再啟動幾次都不會被改回學號
+    assert client.post("/api/auth/change-password", headers=h,
+                       json={"old_password": "k3", "new_password": "sunny1"}).status_code == 200
+    with TestClient(app):
+        pass
+    login(client, "k3", "sunny1")
     assert login(client, "k5", "pw1234")[1]["user"]["has_hint"]
 
 
