@@ -119,7 +119,7 @@ async function renderClasses(selected) {
     { key: "week_minutes", label: "本週練習（分）" },
     { key: "last_practice", label: "最後練習", render: (r) => esc(r.last_practice || "—") },
     { key: "flags", label: "警示", render: (r) => r.flags ? `<span class="tag warn">${r.flags} 次</span>` : "0" },
-    { label: "狀態", render: (r) => r.locked ? `<span class="tag warn">鎖定</span>` : r.id_login ? `<span class="tag ok">密碼＝學號</span>` : r.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
+    { label: "狀態", render: (r) => r.locked ? `<span class="tag warn">鎖定</span>` : r.id_login ? `<span class="tag ok">密碼＝學號</span>` : r.custom_password ? `<span class="tag ok">已自訂密碼</span>` : r.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
   ], rows, (r) => (location.hash = `#/student/${r.id}`));
 }
 
@@ -153,7 +153,7 @@ async function renderStudent(id) {
     </div>
     ${d.owned && d.owned.length ? `<p class="muted" style="margin:12px 0 0">🛒 在商店買過：${d.owned.map(esc).join("、")}</p>` : ""}
     <div class="row" style="margin-top:16px">
-      <div class="muted">${d.locked ? "⚠️ 提示問題答錯太多次，帳號已鎖定。" : ""}${d.must_change_password ? "這位學生下次登入時要設定新密碼。" : ""}${d.id_login ? "一到四年級的密碼固定是學號，不用重設。" : ""}</div>
+      <div class="muted">${d.locked ? "⚠️ 提示問題答錯太多次，帳號已鎖定。" : ""}${d.must_change_password ? "這位學生下次登入時要設定新密碼。" : ""}${d.needs_hint ? "這位學生下次登入時要補設提示問題（密碼不變）。" : ""}${d.id_login ? "這位學生還在用學號當密碼，不用重設。" : ""}${d.custom_password ? "這位學生自己改過密碼。忘記的話，按「重設密碼」就會改回學號。" : ""}</div>
       ${d.locked ? `<button class="green" id="unlock">解除鎖定</button>` : ""}
       ${d.id_login ? `<div style="flex:none"><span class="tag ok">密碼＝學號</span></div>` : `<button class="gray" id="reset">重設密碼</button>`}
     </div></div>
@@ -195,7 +195,7 @@ async function renderStudent(id) {
   ], d.sessions);
   const rs = document.getElementById("reset");
   if (rs) rs.onclick = async () => {
-    if (!confirm(`要把 ${d.username} 的密碼重設成學號嗎？學生登入後要重新設定密碼。`)) return;
+    if (!confirm(`要把 ${d.username} 的密碼重設成學號嗎？${d.custom_password ? "" : "學生登入後要重新設定密碼。"}`)) return;
     toast((await api(`/api/staff/students/${id}/reset-password`, { method: "POST" })).message); renderStudent(id);
   };
   const xpIn = document.getElementById("t-xp");
@@ -231,7 +231,7 @@ const ROLE = { student: "學生", teacher: "老師", admin: "管理者" };
 async function renderAccounts() {
   $app.innerHTML = `<h1>帳號管理</h1>
     <div class="card"><h2 style="margin-top:0">批次匯入學生</h2>
-      <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級、座號</b>（座號可以空白）。已經存在的學號會更新姓名、班級和座號（升年級時重新匯入即可）。新帳號的預設密碼就是學號。班級是 1～4 開頭（例如 301）的學生固定用學號當密碼；其他學生第一次登入時會設定自己的密碼。</p>
+      <p class="muted">用 Excel（.xlsx）或 CSV 檔，第一列是欄位名稱：<b>學號、姓名、班級、座號</b>（座號可以空白）。已經存在的學號會更新姓名、班級和座號（升年級時重新匯入即可）。新帳號的預設密碼就是學號。班級是 1～4 開頭（例如 301）的學生可以一直用學號當密碼，也可以自己在學生端變更；其他學生第一次登入時會設定自己的密碼。</p>
       <p class="muted">大量修改現有帳號：選要匯出的身分後按「匯出 Excel」（有勾選下方的班級，就只匯出那些班級），改好再匯入。只選「學生」就不會動到老師和管理者。</p>
       <div class="row"><a href="/api/admin/users/template" download><button type="button" class="gray">⬇ 下載 Excel 範本</button></a><select id="xrole" style="width:auto"><option value="student">學生</option><option value="teacher">老師</option><option value="admin">管理者</option><option value="all">全部身分</option></select><button type="button" class="gray" id="uexport">⬇ 匯出 Excel</button><input type="file" id="ufile" accept=".csv,.xlsx"><button id="uimport">匯入</button></div><div id="uresult" class="muted"></div></div>
     <div class="card"><h2 style="margin-top:0">新增一個帳號</h2>
@@ -272,7 +272,7 @@ async function renderAccounts() {
       { key: "username", label: "帳號" }, { key: "display_name", label: "姓名" },
       { key: "role", label: "身分", render: (u) => ROLE[u.role] },
       { key: "class_name", label: "班級" }, { key: "seat_no", label: "座號", render: (u) => u.seat_no ?? "" }, { key: "teacher_classes", label: "負責班級" },
-      { label: "狀態", render: (u) => !u.active ? `<span class="tag">停用</span>` : u.locked ? `<span class="tag warn">鎖定</span>` : u.id_login ? `<span class="tag ok">密碼＝學號</span>` : u.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
+      { label: "狀態", render: (u) => !u.active ? `<span class="tag">停用</span>` : u.locked ? `<span class="tag warn">鎖定</span>` : u.id_login ? `<span class="tag ok">密碼＝學號</span>` : u.custom_password ? `<span class="tag ok">已自訂密碼</span>` : u.must_change_password ? `<span class="tag">未設定密碼</span>` : `<span class="tag ok">正常</span>` },
       { label: "", render: (u) => `<button class="small gray" data-edit="${u.id}">編輯</button>${u.id_login ? "" : ` <button class="small" data-reset="${u.id}">重設密碼</button>`}` },
     ], shown);
     document.getElementById("tbl").querySelector("thead").insertAdjacentHTML("beforebegin", `<caption class="muted">共 ${shown.length} 個帳號</caption>`);

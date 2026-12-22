@@ -85,7 +85,8 @@ def students(class_name: str, user: User = Depends(staff_user), db: Session = De
             "total_correct": a["correct"], "accuracy": round(a["correct"] * 100 / total, 1) if total else None,
             "week_minutes": round((week.get(s.id) or 0) / 60, 1), "last_practice": to_local_str(a["last"]),
             "sessions": a["count"], "flags": flags.get(s.id, 0), "locked": s.locked,
-            "must_change_password": s.needs_setup, "id_login": s.id_login,
+            "must_change_password": s.must_change_password and not s.id_login,
+            "id_login": s.uses_default_password, "custom_password": s.custom_password,
         })
     return out
 
@@ -109,7 +110,8 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
     return {
         "id": st.id, "username": st.username, "display_name": st.display_name, "class_name": st.class_name,
         "seat_no": st.seat_no,
-        "locked": st.locked, "must_change_password": st.needs_setup, "id_login": st.id_login, "pet": pet_info(st.pet),
+        "locked": st.locked, "must_change_password": st.must_change_password and not st.id_login,
+        "id_login": st.uses_default_password, "custom_password": st.custom_password, "needs_hint": st.needs_hint_only, "pet": pet_info(st.pet),
         "coins": st.coins or 0, "owned": [shop.BY_ID[i]["name"] for i in shop.owned(db, st) if i in shop.BY_ID],
         "sessions": [{
             "started_at": to_local_str(s.started_at), "mode": MODE_NAMES.get(s.mode, s.mode),
@@ -125,7 +127,7 @@ def student_detail(student_id: int, user: User = Depends(staff_user), db: Sessio
 
 
 def reset_password(st: User) -> None:
-    """重設成預設密碼（＝帳號），下次登入一定要改（一到四年級不用改，密碼一直是學號）。"""
+    """重設成預設密碼（＝帳號），下次登入一定要改（一到四年級可以繼續用學號）。"""
     set_id_password(st)
     st.token_version += 1
 

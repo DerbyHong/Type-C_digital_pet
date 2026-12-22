@@ -318,6 +318,7 @@ const handlers = {
   "get-hint": (username) => call("GET", `/api/auth/hint?username=${encodeURIComponent(username)}`, undefined, null),
   "reset-by-hint": (body) => call("POST", "/api/auth/reset-by-hint", body, null),
   "setup": async (body) => onLoggedIn(await call("POST", "/api/auth/setup", body)),
+  "change-password": async (body) => onLoggedIn(await call("POST", "/api/auth/change-password", body)),
   "choose-pet": async (body) => {
     const pet = await call("POST", "/api/pet", body);
     session.user.pet = pet;

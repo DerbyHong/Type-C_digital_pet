@@ -127,9 +127,10 @@ async function showSetup() {
     try { questions = await api.invoke("hint-questions"); }
     catch (err) { api.invoke("logout"); show("login"); return formError($("#login-form"), err.message); }
   }
-  setup = { steps: ["intro", "password", ...(u.has_hint ? [] : ["hint"]), "confirm"], i: 0, questions, qid: null };
+  setup = { steps: ["intro", ...(u.needs_hint_only ? [] : ["password"]), ...(u.has_hint ? [] : ["hint"]), "confirm"], i: 0, questions, qid: null };
 
-  // 三種情況：有提示問題＝老師重設過密碼；有寵物但沒有提示問題＝一直用學號登入、剛升年級；都沒有＝第一次登入
+  // 已經自己改過密碼、剛升上五年級：密碼不變，只補設提示問題（見下面 needs_hint_only）
+  // 其他三種情況：有提示問題＝老師重設過密碼；有寵物但沒有提示問題＝一直用學號登入、剛升年級；都沒有＝第一次登入
   const reason = u.has_hint ? "reset" : u.pet ? "promoted" : "first";
   const count = u.has_hint ? "只要 2 個小步驟：想密碼、檢查一次。" : "只要 3 個小步驟：想密碼、選提示問題、檢查一次。";
   $("#setup-title").textContent = reason === "reset" ? "老師幫你重設密碼了"
@@ -142,6 +143,17 @@ async function showSetup() {
   if (reason === "first") $("#setup-what").textContent = `${count}設定好就可以選寵物了！`;
   setup.hello = reason === "promoted" ? "好久不見！在開始練習之前，我陪你做一件重要的事。"
     : reason === "reset" ? "別擔心，我陪你重新設定密碼！" : "你好！我陪你設定密碼，很快就好。";
+
+  $("#setup-what-pw").hidden = !!u.needs_hint_only;
+  $("#setup-last-tip").innerHTML = u.needs_hint_only
+    ? `<b>密碼沒有變喔！</b>下次登入還是用你原本的密碼。`
+    : `<b>下次登入要用新密碼喔！</b>可以把密碼寫在聯絡簿裡，不要告訴同學。真的忘記了，請找老師幫忙。`;
+  if (u.needs_hint_only) {
+    $("#setup-title").textContent = /^[5５]/.test(u.class_name || "") ? "恭喜你升上五年級了！" : "來選一個提示問題";
+    $("#setup-why").textContent = "五、六年級的同學忘記密碼時，可以靠「提示問題」自己換新密碼，不用等老師幫忙。";
+    $("#setup-what").textContent = "只要 2 個小步驟：選提示問題、檢查一次。你的密碼、寵物、等級和金幣都不會變。";
+    setup.hello = "好久不見！在開始練習之前，我陪你多做一個小設定。";
+  }
 
   const p = u.pet;
   drawPet($("#setup-pet"), p ? petSkin(p) : "chick", p ? petVisualStage(p) : "baby", "idle");
@@ -174,6 +186,7 @@ function renderSetupStep() {
   if (step === "confirm") {
     $("#sum-user").textContent = state.user.username;
     setupSumPeek(false);
+    $$(".sum-pw-row").forEach((x) => (x.hidden = !!state.user.needs_hint_only));
     $$(".sum-hint").forEach((x) => (x.hidden = !setup.qid));
     if (setup.qid) {
       $("#sum-q").textContent = setup.questions.find((q) => q.id === setup.qid).text;
@@ -226,7 +239,7 @@ $("#setup-form").onsubmit = async (e) => {
     if (!f.hint_answer.value.trim()) return formError(f, "把答案寫在下面的格子裡");
   }
   if (step !== "confirm") { setup.i++; return renderSetupStep(); }
-  const body = { new_password: f.p1.value };
+  const body = state.user.needs_hint_only ? {} : { new_password: f.p1.value };
   if (setup.qid) { body.hint_question_id = setup.qid; body.hint_answer = f.hint_answer.value; }
   const btn = $("#setup-next"); btn.disabled = true;
   try { state.user = await api.invoke("setup", body); f.reset(); route(); } catch (err) { formError(f, err.message); }
@@ -310,17 +323,67 @@ $("#rename-form").onsubmit = async (e) => {
 $("#adopt-btn").onclick = () => { closeModal(); showAdopt(); };
 
 // ---------- 首頁小視窗（任務、相簿、解鎖、外觀） ----------
-const MODAL_TITLES = { quests: "📜 限時任務", album: "📖 寵物相簿", unlocks: "🎁 等級解鎖", dress: "✨ 外觀" };
+const MODAL_TITLES = { quests: "📜 限時任務", album: "📖 寵物相簿", unlocks: "🎁 等級解鎖", dress: "✨ 外觀", password: "🔑 變更密碼" };
 function openModal(name) {
   $("#modal-title").textContent = MODAL_TITLES[name];
   $$("#home-modal [data-panel]").forEach((d) => (d.hidden = d.dataset.panel !== name));
   $("#home-modal").hidden = false;
 }
-function closeModal() { $("#home-modal").hidden = true; }
+function closeModal() { $("#home-modal").hidden = true; $("#pw-form").reset(); pwPeek(false); }
 $$("#s-home [data-open]").forEach((b) => (b.onclick = () => openModal(b.dataset.open)));
 $("#modal-close").onclick = closeModal;
 $("#home-modal").onclick = (e) => { if (e.target.id === "home-modal") closeModal(); }; // 點外面灰色的地方也會關
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#home-modal").hidden) closeModal(); });
+
+// ---------- 變更密碼（自己想改的時候才用，每個年級都可以） ----------
+let pwPeekOn = false;
+function pwChecks() {
+  const f = $("#pw-form"), a = f.p1.value;
+  return { len: a.length >= 4, id: !!a && a !== state.user.username, old: !!a && !!f.old.value && a !== f.old.value, same: !!a && a === f.p2.value };
+}
+function pwPeek(on) {
+  pwPeekOn = on;
+  $("#pw-peek").textContent = on ? "🙈 藏起來" : "👁 看看我打了什麼";
+  $("#pw-peek-text").textContent = on ? $("#pw-form").p1.value || "（還沒打）" : "";
+}
+function updatePw() {
+  const ok = pwChecks();
+  formError($("#pw-form"));
+  $$("#pw-checks li").forEach((li) => li.classList.toggle("ok", ok[li.dataset.check]));
+  if (pwPeekOn) pwPeek(true);
+}
+$("#change-pw").onclick = () => {
+  const u = state.user, f = $("#pw-form");
+  f.reset(); f.hidden = false; $("#pw-done").hidden = true;
+  $("#pw-intro").textContent = u.uses_default_password
+    ? "你現在用學號當密碼。想讓別人不能用你的帳號，可以換一個只有你知道的密碼；不換也沒關係。"
+    : "想一個你記得住、別人猜不到的新密碼，例如英文單字加上數字。";
+  $("#pw-old-tip").textContent = u.uses_default_password ? "（就是你的學號）" : "";
+  $("#pw-forgot").textContent = u.has_hint ? "忘記的時候，可以在登入畫面按「忘記密碼？」。" : "忘記的時候，請找老師幫你改回學號。";
+  pwPeek(false); updatePw();
+  openModal("password");
+  setTimeout(() => f.old.focus(), 60);
+};
+$("#pw-form").oninput = updatePw;
+$("#pw-peek").onclick = () => pwPeek(!pwPeekOn);
+$("#pw-close").onclick = closeModal;
+$("#pw-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, ok = pwChecks();
+  formError(f);
+  if (!f.old.value) return formError(f, "先輸入現在的密碼");
+  if (!ok.len) return formError(f, "新密碼太短了，至少要 4 個字");
+  if (!ok.old) return formError(f, "新密碼不能跟舊密碼一樣");
+  if (!ok.id) return formError(f, "密碼不能跟學號一樣，換一個吧");
+  if (EASY_PASSWORDS.includes(f.p1.value.toLowerCase())) return formError(f, "這個密碼太好猜了，換一個吧");
+  if (!ok.same) return formError(f, f.p2.value ? "兩次打的不一樣，再檢查一下" : "右邊那一格也要再打一次新密碼");
+  const btn = $("button.big", f); btn.disabled = true;
+  try {
+    state.user = await api.invoke("change-password", { old_password: f.old.value, new_password: f.p1.value });
+    f.reset(); pwPeek(false); f.hidden = true; $("#pw-done").hidden = false;
+  } catch (err) { formError(f, err.message); }
+  btn.disabled = false;
+};
 // unlock：升級解鎖；shop：在金幣商店買（買到就能用，不用等級）
 const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" },
   { id: "nightmarket", name: "🏮 夜市", shop: "bg-nightmarket" }, { id: "hotspring", name: "♨️ 北投溫泉", shop: "bg-hotspring" },

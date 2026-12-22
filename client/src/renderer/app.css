@@ -68,6 +68,15 @@ canvas { image-rendering: pixelated; }
 .setup-summary dt { color: #8b7f72; } .setup-summary dd { margin: 0; font-weight: bold; overflow-wrap: anywhere; }
 .setup .setup-next { flex: 2; }
 
+/* 變更密碼 */
+#pw-form label { margin: 8px 0 4px; }
+#pw-form .setup-checks { flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+#pw-form .setup-peek .ghost { font-size: 15px; padding: 3px 12px; }
+#pw-peek-text { font-family: Consolas, monospace; font-size: 20px; font-weight: bold; overflow-wrap: anywhere; }
+#pw-form .big { margin-top: 6px; }
+.pw-ok { font-size: 22px; font-weight: bold; color: #2f8a4a; text-align: center; margin: 10px 0 14px; }
+header.top #change-pw { margin-right: -10px; }
+
 /* 選寵物 */
 .pets { display: flex; gap: 16px; justify-content: center; margin: 16px 0; }
 .pet-card { background: #fff8ea; color: #3b2a20; border: 3px solid #ead9bf; box-shadow: none; display: flex; flex-direction: column; align-items: center; padding: 12px 24px; font-size: 20px; }

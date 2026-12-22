@@ -44,15 +44,32 @@ class User(Base):
 
     @property
     def id_login(self) -> bool:
-        """一到四年級的學生（班級是 1～4 開頭，例如 301、403）：密碼固定就是學號，不用設定密碼和提示問題。
+        """一到四年級的學生（班級是 1～4 開頭，例如 301、403）：預設用學號當密碼，不會要求設定密碼和提示問題，
+        想改的話可以自己在學生端「變更密碼」。
         班級空白的學生不算，一樣要設定密碼。"""
         first = unicodedata.normalize("NFKC", self.class_name or "").strip()[:1]
         return self.role == "student" and first in ("1", "2", "3", "4")
 
     @property
     def needs_setup(self) -> bool:
-        """登入後要不要先設定新密碼。一到四年級不用；升上五年級（班級改成 5xx）後，下次登入就會要求設定。"""
-        return self.must_change_password and not self.id_login
+        """登入後要不要先設定。一到四年級不用；升上五年級（班級改成 5xx）後，下次登入就會要求：
+        還在用學號的要設定新密碼和提示問題，已經自訂密碼的只要補設提示問題。"""
+        return not self.id_login and (self.must_change_password or self.needs_hint_only)
+
+    @property
+    def needs_hint_only(self) -> bool:
+        return (self.role == "student" and not self.id_login and not self.must_change_password
+                and self.hint_question_id is None)
+
+    @property
+    def uses_default_password(self) -> bool:
+        """一到四年級，而且還在用學號當密碼（沒有自己改過）。"""
+        return self.id_login and self.must_change_password
+
+    @property
+    def custom_password(self) -> bool:
+        """一到四年級，而且自己改過密碼。"""
+        return self.id_login and not self.must_change_password
 
     def classes(self) -> list[str]:
         return [c.strip() for c in self.teacher_classes.split(",") if c.strip()]

@@ -16,7 +16,7 @@
     <form id="login-form">
       <label>帳號（學號）</label><input name="username" autocomplete="off" required>
       <label>密碼</label><input name="password" type="password" required>
-      <p class="muted login-tip">一到四年級：密碼就是你的學號。<br>五、六年級：第一次登入時，密碼也是學號。</p>
+      <p class="muted login-tip">一到四年級：密碼是你的學號（改過的用新密碼）。<br>五、六年級：第一次登入時，密碼也是學號。</p>
       <div class="error"></div>
       <button class="big">登入</button>
     </form>
@@ -70,7 +70,7 @@
       <div data-step="intro">
         <h1 id="setup-title"></h1>
         <div class="setup-why">
-          <p><b>🔑 密碼是什麼？</b>密碼就像你家的鑰匙，只有你知道，別人就不能打開你的帳號。</p>
+          <p id="setup-what-pw"><b>🔑 密碼是什麼？</b>密碼就像你家的鑰匙，只有你知道，別人就不能打開你的帳號。</p>
           <p><b>🐾 為什麼要設定？</b><span id="setup-why"></span></p>
           <p><b>⏱ 要做什麼？</b><span id="setup-what"></span></p>
         </div>
@@ -99,11 +99,11 @@
         <h1>最後檢查一次</h1>
         <dl class="setup-summary">
           <dt>帳號</dt><dd id="sum-user"></dd>
-          <dt>新密碼</dt><dd><span id="sum-pw"></span> <button type="button" class="ghost" id="sum-peek">👁 看一下</button></dd>
+          <dt class="sum-pw-row">新密碼</dt><dd class="sum-pw-row"><span id="sum-pw"></span> <button type="button" class="ghost" id="sum-peek">👁 看一下</button></dd>
           <dt class="sum-hint">提示問題</dt><dd class="sum-hint" id="sum-q"></dd>
           <dt class="sum-hint">我的答案</dt><dd class="sum-hint" id="sum-a"></dd>
         </dl>
-        <div class="setup-tip"><b>下次登入要用新密碼喔！</b>可以把密碼寫在聯絡簿裡，不要告訴同學。真的忘記了，請找老師幫忙。</div>
+        <div class="setup-tip" id="setup-last-tip"></div>
       </div>
       <div class="error"></div>
       <div class="row"><button type="button" class="gray" id="setup-back">← 上一步</button><button class="setup-next" id="setup-next">下一步 →</button></div>
@@ -131,6 +131,7 @@
   <header class="top">
     <span id="who"></span>
     <span id="pending" class="tag warn" hidden></span>
+    <button class="ghost" id="change-pw">🔑 變更密碼</button>
     <button class="ghost" id="logout">登出</button>
   </header>
   <div class="home">
@@ -189,6 +190,30 @@
           <p class="muted small">按「叫出來」可以跟桌面上的寵物交換（桌面上一次一隻）。</p>
           <div id="album"></div>
           <button class="big feed" id="adopt-btn" hidden>🥚 領養新寵物</button>
+        </div>
+        <div data-panel="password">
+          <form id="pw-form" autocomplete="off">
+            <p class="muted small" id="pw-intro"></p>
+            <label>現在的密碼<span id="pw-old-tip"></span></label><input name="old" type="password" maxlength="50">
+            <div class="row">
+              <div><label>新密碼</label><input name="p1" type="password" maxlength="50"></div>
+              <div><label>再打一次新密碼</label><input name="p2" type="password" maxlength="50"></div>
+            </div>
+            <div class="setup-peek"><button type="button" class="ghost" id="pw-peek">👁 看看我打了什麼</button><span id="pw-peek-text"></span></div>
+            <ul class="setup-checks" id="pw-checks">
+              <li data-check="len">至少 4 個字</li>
+              <li data-check="id">跟學號不一樣</li>
+              <li data-check="old">跟舊密碼不一樣</li>
+              <li data-check="same">兩次打的一樣</li>
+            </ul>
+            <div class="error"></div>
+            <button class="big">換成新密碼</button>
+          </form>
+          <div id="pw-done" hidden>
+            <p class="pw-ok">✔ 密碼換好了！</p>
+            <div class="setup-tip"><b>下次登入要用新密碼喔！</b>可以把密碼寫在聯絡簿裡，不要告訴同學。<span id="pw-forgot"></span></div>
+            <button type="button" class="big" id="pw-close">知道了</button>
+          </div>
         </div>
         <div data-panel="unlocks">
           <p id="unlock-next"></p>
