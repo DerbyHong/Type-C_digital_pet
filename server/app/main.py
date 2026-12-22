@@ -4,12 +4,14 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from . import config
 from .backup import backup_on_upgrade
 from .db import Base, SessionLocal, engine
 from .routers import admin, auth, staff, student
+from .models import User
+from .security import sync_id_login
 from .seed import seed
 from .version import VERSION
 
@@ -39,6 +41,13 @@ def migrate():
             conn.execute(text("ALTER TABLE pet_album ADD COLUMN color VARCHAR(20) NOT NULL DEFAULT ''"))
 
 
+def reset_id_logins(db):
+    """一到四年級的學生一律用學號當密碼：之前自己改過密碼的，伺服器啟動時改回學號。"""
+    for u in db.scalars(select(User).where(User.role == "student")):
+        sync_id_login(u)
+    db.commit()
+
+
 @asynccontextmanager
 async def lifespan(_app):
     backup_on_upgrade()
@@ -46,6 +55,7 @@ async def lifespan(_app):
     migrate()
     with SessionLocal() as db:
         seed(db)
+        reset_id_logins(db)
     yield
 
 

@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import datetime, timezone
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
@@ -41,8 +42,31 @@ class User(Base):
     pet: Mapped["Pet | None"] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
     album: Mapped[list["PetAlbum"]] = relationship(cascade="all, delete-orphan", order_by="PetAlbum.id")
 
+    @property
+    def id_login(self) -> bool:
+        """一到四年級的學生（班級是 1～4 開頭，例如 301、403）：密碼固定就是學號，不用設定密碼和提示問題。
+        班級空白的學生不算，一樣要設定密碼。"""
+        first = unicodedata.normalize("NFKC", self.class_name or "").strip()[:1]
+        return self.role == "student" and first in ("1", "2", "3", "4")
+
+    @property
+    def needs_setup(self) -> bool:
+        """登入後要不要先設定新密碼。一到四年級不用；升上五年級（班級改成 5xx）後，下次登入就會要求設定。"""
+        return self.must_change_password and not self.id_login
+
     def classes(self) -> list[str]:
         return [c.strip() for c in self.teacher_classes.split(",") if c.strip()]
+
+
+class LoginRecord(Base):
+    """學生的登入紀錄（每個帳號只留最近幾次），用來查是哪一台電腦登入的。"""
+    __tablename__ = "login_records"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ip: Mapped[str] = mapped_column(String(45), default="")  # 電腦的 IP（查不到就空白）
+    computer: Mapped[str] = mapped_column(String(60), default="")  # 電腦名稱（學生端回報）
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class Pet(Base):

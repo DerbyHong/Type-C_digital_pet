@@ -23,6 +23,30 @@ def hash_secret(raw: str) -> str:
     return bcrypt.hashpw(raw.encode("utf-8"), bcrypt.gensalt()).decode()
 
 
+def hash_id_password(username: str) -> str:
+    """預設密碼（＝帳號）的雜湊。這種密碼本來就是公開的，用最快的設定，一次處理全校學生也不會卡住。"""
+    return bcrypt.hashpw(username.encode("utf-8"), bcrypt.gensalt(rounds=4)).decode()
+
+
+def set_id_password(user: User) -> None:
+    """把密碼設回預設值（＝帳號）。一到四年級就一直用這個密碼，並且清掉提示問題；其他人下次登入要設定新密碼。"""
+    user.password_hash = hash_id_password(user.username)
+    user.must_change_password = True
+    user.locked = False
+    user.hint_fail_count = 0
+    if user.id_login:
+        user.hint_question_id = None
+        user.hint_answer_hash = None
+
+
+def sync_id_login(user: User) -> bool:
+    """一到四年級的學生如果還留著自訂密碼或提示問題，改回學號。回傳有沒有改。"""
+    if not user.id_login or (user.must_change_password and user.hint_question_id is None):
+        return False
+    set_id_password(user)
+    return True
+
+
 def check_secret(raw: str, hashed: str | None) -> bool:
     if not hashed:
         return False
@@ -64,7 +88,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
 
 def ready_user(user: User = Depends(current_user)) -> User:
     """已經完成改密碼設定的使用者。"""
-    if user.must_change_password:
+    if user.needs_setup:
         raise HTTPException(403, "請先設定新密碼")
     return user
 

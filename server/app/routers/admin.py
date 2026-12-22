@@ -13,7 +13,7 @@ from ..db import get_db
 from ..game import HATCH_XP, MAX_LEVEL, pet_info, text_units, xp_for_level
 from .. import quests as Q
 from ..models import Purchase, Quest, Text_, User
-from ..security import admin_user, hash_secret
+from ..security import admin_user, hash_id_password, set_id_password, sync_id_login
 from ..zhuyin import annotate
 from .staff import reset_password
 
@@ -26,7 +26,8 @@ ROLE_ALIASES = {"學生": "student", "老師": "teacher", "導師": "teacher", "
 def user_row(u: User) -> dict:
     return {"id": u.id, "username": u.username, "display_name": u.display_name, "role": u.role,
             "class_name": u.class_name, "seat_no": u.seat_no, "teacher_classes": u.teacher_classes, "active": u.active,
-            "locked": u.locked, "must_change_password": u.must_change_password}
+            "locked": u.locked, "must_change_password": u.needs_setup,
+            "id_login": u.id_login}
 
 
 # ---------- 帳號 ----------
@@ -75,7 +76,7 @@ def create_user(body: UserIn, _: User = Depends(admin_user), db: Session = Depen
     username = body.username.strip()
     if db.scalar(select(User).where(User.username == username)):
         raise HTTPException(400, f"帳號 {username} 已經存在")
-    u = User(username=username, password_hash=hash_secret(username), must_change_password=True)
+    u = User(username=username, password_hash=hash_id_password(username), must_change_password=True)
     _apply_user(u, body)
     db.add(u)
     db.commit()
@@ -93,11 +94,16 @@ def update_user(user_id: int, body: UserUpdate, me: User = Depends(admin_user), 
         raise HTTPException(404, "找不到這個帳號")
     if u.id == me.id and (body.role != "admin" or not body.active):
         raise HTTPException(400, "不能停用或降級自己的管理者帳號")
+    renamed = False
     if body.username.strip() != u.username:
         if db.scalar(select(User).where(User.username == body.username.strip())):
             raise HTTPException(400, "這個帳號已經存在")
         u.username = body.username.strip()
+        renamed = True
     _apply_user(u, body)
+    if renamed and u.id_login:
+        set_id_password(u)  # 學號改了，密碼也要跟著改
+    sync_id_login(u)
     u.active = body.active
     if not body.active:
         u.token_version += 1
@@ -260,7 +266,7 @@ def import_users(file: UploadFile = File(...), me: User = Depends(admin_user), d
             errors.append(f"第 {i} 列：不能把自己的管理者帳號改成其他身分，已略過")
             continue
         if u is None:
-            u = User(username=username, password_hash=hash_secret(username), must_change_password=True)
+            u = User(username=username, password_hash=hash_id_password(username), must_change_password=True)
             db.add(u)
             created += 1
         else:
@@ -272,6 +278,7 @@ def import_users(file: UploadFile = File(...), me: User = Depends(admin_user), d
             u.seat_no = _seat(it["seat_no"])
         if it.get("teacher_classes"):
             u.teacher_classes = ",".join(c.strip() for c in it["teacher_classes"].replace("、", ",").split(",") if c.strip())
+        sync_id_login(u)
     db.commit()
     return {"created": created, "updated": updated, "errors": errors}
 

@@ -37,7 +37,7 @@ def admin(client):
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
-def make_student(client, admin, username="s001", class_name="301"):
+def make_student(client, admin, username="s001", class_name="501"):
     r = client.post("/api/admin/users", json={"username": username, "display_name": "小明",
                                                "class_name": class_name}, headers=admin)
     assert r.status_code == 200, r.text

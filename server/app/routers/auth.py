@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,7 +7,7 @@ from .. import config
 from ..db import get_db
 from ..game import album_info, pet_info
 from ..models import User
-from .. import shop
+from .. import login_log, shop
 from ..security import (HINT_QUESTIONS, check_secret, current_user, hash_secret, make_token,
                         normalize_answer)
 
@@ -22,7 +22,7 @@ def user_payload(user: User) -> dict:
         "role": user.role,
         "class_name": user.class_name,
         "teacher_classes": user.classes(),
-        "must_change_password": user.must_change_password,
+        "must_change_password": user.needs_setup,
         "has_hint": user.hint_question_id is not None,
         "pet": pet_info(user.pet),
         "album": album_info(user),
@@ -41,13 +41,19 @@ def owned_items(user: User) -> list[str]:
 class LoginIn(BaseModel):
     username: str
     password: str
+    # 學生端回報這台電腦的 IP 和名稱（NAS 的 Docker 有時候只看得到內部閘道的 IP）
+    client_ip: str = ""
+    computer: str = ""
 
 
 @router.post("/login")
-def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == body.username.strip()))
     if not user or not user.active or not check_secret(body.password, user.password_hash):
         raise HTTPException(400, "帳號或密碼不對，請再試一次")
+    if user.role == "student":
+        login_log.record(db, user, request.client.host if request.client else "", body.client_ip, body.computer)
+        db.commit()
     token = make_token(user)
     response.set_cookie("typec_token", token, httponly=True, samesite="lax",
                         max_age=config.TOKEN_DAYS * 86400)
@@ -74,6 +80,8 @@ class SetupIn(BaseModel):
 @router.post("/setup")
 def setup(body: SetupIn, response: Response, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """第一次登入或老師重設密碼後：設定新密碼（學生還要選提示問題）。"""
+    if user.id_login:
+        raise HTTPException(400, "一到四年級的密碼就是學號，不用另外設定")
     if body.hint_question_id is not None:
         if body.hint_question_id not in HINT_QUESTIONS or not (body.hint_answer or "").strip():
             raise HTTPException(400, "請選一個提示問題並填寫答案")
@@ -101,6 +109,8 @@ def me(user: User = Depends(current_user)):
 @router.get("/hint")
 def get_hint(username: str, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.username == username.strip()))
+    if user and user.id_login:
+        raise HTTPException(400, "一到四年級的密碼就是你的學號，回到登入畫面，帳號和密碼都輸入學號就可以了")
     if not user or user.hint_question_id is None:
         raise HTTPException(404, "這個帳號沒有設定提示問題，請找老師幫你重設密碼")
     if user.locked:

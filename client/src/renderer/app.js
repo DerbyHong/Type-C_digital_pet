@@ -115,26 +115,122 @@ $("#forgot-2").onsubmit = async (e) => {
 };
 function alertBox(msg) { formError($("#login-form"), ""); $(".error", $("#login-form")).innerHTML = `<span style="color:#2f8a4a">${esc(msg)}</span>`; }
 
-// ---------- 設定密碼 ----------
+// ---------- 設定密碼（寵物一步一步帶著做） ----------
+const HINT_EXAMPLES = { 1: "例如：小白", 2: "例如：書的名字", 3: "例如：王", 4: "例如：積木", 5: "例如：地名", 6: "例如：城市的名字" };
+let setup = null; // { steps, i, questions, qid }
+
 async function showSetup() {
-  const f = $("#setup-form"); f.reset(); formError(f);
-  const needHint = !state.user.has_hint;
-  $("#hint-fields").hidden = !needHint;
-  if (needHint) {
-    const qs = await api.invoke("hint-questions");
-    f.hint_question_id.innerHTML = `<option value="">請選一題</option>` + qs.map((q) => `<option value="${q.id}">${esc(q.text)}</option>`).join("");
+  const u = state.user, f = $("#setup-form");
+  f.reset(); formError(f);
+  let questions = [];
+  if (!u.has_hint) {
+    try { questions = await api.invoke("hint-questions"); }
+    catch (err) { api.invoke("logout"); show("login"); return formError($("#login-form"), err.message); }
   }
-  show("setup");
+  setup = { steps: ["intro", "password", ...(u.has_hint ? [] : ["hint"]), "confirm"], i: 0, questions, qid: null };
+
+  // 三種情況：有提示問題＝老師重設過密碼；有寵物但沒有提示問題＝一直用學號登入、剛升年級；都沒有＝第一次登入
+  const reason = u.has_hint ? "reset" : u.pet ? "promoted" : "first";
+  const count = u.has_hint ? "只要 2 個小步驟：想密碼、檢查一次。" : "只要 3 個小步驟：想密碼、選提示問題、檢查一次。";
+  $("#setup-title").textContent = reason === "reset" ? "老師幫你重設密碼了"
+    : reason === "first" ? "歡迎！先設定你的密碼"
+      : /^[5５]/.test(u.class_name || "") ? "恭喜你升上五年級了！" : "來設定你自己的密碼";
+  $("#setup-why").textContent = reason === "reset" ? "現在你的密碼暫時是學號，要換成只有你知道的密碼，才能保護寵物。"
+    : reason === "promoted" ? "以前你用學號當密碼。現在你長大了，可以有自己的密碼，別人就不能用你的帳號、花掉你的金幣。"
+      : "有了自己的密碼，別人就不能用你的帳號、花掉你的金幣。";
+  $("#setup-what").textContent = `${count}你的寵物、等級和金幣都不會變。`;
+  if (reason === "first") $("#setup-what").textContent = `${count}設定好就可以選寵物了！`;
+  setup.hello = reason === "promoted" ? "好久不見！在開始練習之前，我陪你做一件重要的事。"
+    : reason === "reset" ? "別擔心，我陪你重新設定密碼！" : "你好！我陪你設定密碼，很快就好。";
+
+  const p = u.pet;
+  drawPet($("#setup-pet"), p ? petSkin(p) : "chick", p ? petVisualStage(p) : "baby", "idle");
+  $("#setup-questions").innerHTML = questions.map((q) => `<button type="button" data-q="${q.id}">${esc(q.text)}</button>`).join("");
+  $$("#setup-questions button").forEach((b) => (b.onclick = () => {
+    setup.qid = +b.dataset.q; formError(f);
+    $$("#setup-questions button").forEach((x) => x.classList.toggle("selected", x === b));
+    f.hint_answer.disabled = false; f.hint_answer.value = "";
+    f.hint_answer.placeholder = HINT_EXAMPLES[setup.qid] || "";
+    f.hint_answer.focus();
+  }));
+  f.hint_answer.disabled = true; f.hint_answer.placeholder = "先選上面一個問題";
+  setupPeek(false); updateSetupChecks();
+  show("setup"); renderSetupStep();
 }
-$("#setup-form").onsubmit = async (e) => {
-  e.preventDefault(); const f = e.target; formError(f);
-  if (f.p1.value !== f.p2.value) return formError(f, "兩次輸入的密碼不一樣");
-  const body = { new_password: f.p1.value };
-  if (!$("#hint-fields").hidden) {
-    if (!f.hint_question_id.value || !f.hint_answer.value.trim()) return formError(f, "請選一個提示問題並寫下答案");
-    body.hint_question_id = +f.hint_question_id.value; body.hint_answer = f.hint_answer.value;
+
+const EASY_PASSWORDS = ["apple58", "1234", "12345", "123456", "12345678", "0000", "1111", "abcd", "abc123", "password"];
+const SETUP_NAMES = { password: "想密碼", hint: "選提示問題", confirm: "檢查一次" };
+function renderSetupStep() {
+  const f = $("#setup-form"), step = setup.steps[setup.i];
+  formError(f);
+  $$("[data-step]", f).forEach((d) => (d.hidden = d.dataset.step !== step));
+  $("#s-setup .setup").classList.toggle("compact", step !== "intro");
+  $("#setup-steps").hidden = step === "intro";
+  $("#setup-steps").innerHTML = setup.steps.slice(1).map((s, n) => `<li class="${n + 1 === setup.i ? "now" : n + 1 < setup.i ? "done" : ""}"><i>${n + 1 < setup.i ? "✓" : n + 1}</i>${SETUP_NAMES[s]}</li>`).join("");
+  $("#setup-say").textContent = { intro: setup.hello, password: "想一個你記得住、別人猜不到的密碼。打兩次，確定沒有打錯！",
+    hint: "忘記密碼的時候，這個問題可以救你喔！", confirm: "看看有沒有寫錯。沒問題就按「完成」！" }[step];
+  $("#setup-back").hidden = step === "intro";
+  $("#setup-next").textContent = step === "intro" ? "好，開始吧！" : step === "confirm" ? "完成！" : "下一步 →";
+  if (step === "confirm") {
+    $("#sum-user").textContent = state.user.username;
+    setupSumPeek(false);
+    $$(".sum-hint").forEach((x) => (x.hidden = !setup.qid));
+    if (setup.qid) {
+      $("#sum-q").textContent = setup.questions.find((q) => q.id === setup.qid).text;
+      $("#sum-a").textContent = f.hint_answer.value.trim();
+    }
   }
-  try { state.user = await api.invoke("setup", body); route(); } catch (err) { formError(f, err.message); }
+  const focus = step === "password" ? f.p1 : step === "hint" && setup.qid ? f.hint_answer : $("#setup-next");
+  setTimeout(() => focus.focus(), 60);
+}
+
+function setupChecks() {
+  const f = $("#setup-form"), a = f.p1.value;
+  return { len: a.length >= 4, id: !!a && a !== state.user.username, same: !!a && a === f.p2.value };
+}
+function updateSetupChecks() {
+  const ok = setupChecks();
+  formError($("#setup-form"));
+  $$("#setup-checks li").forEach((li) => li.classList.toggle("ok", ok[li.dataset.check]));
+  if (setup.peek) $("#setup-peek-text").textContent = $("#setup-form").p1.value || "（還沒打）";
+}
+// 用文字顯示密碼，不把輸入框變成一般文字框：一般文字框會啟動注音輸入法，打出來的字就不一樣了
+function setupPeek(on) {
+  setup.peek = on;
+  $("#setup-peek").textContent = on ? "🙈 藏起來" : "👁 看看我打了什麼";
+  $("#setup-peek-text").textContent = on ? $("#setup-form").p1.value || "（還沒打）" : "";
+}
+function setupSumPeek(on) {
+  setup.sumPeek = on;
+  $("#sum-pw").textContent = on ? $("#setup-form").p1.value : "●".repeat($("#setup-form").p1.value.length);
+  $("#sum-peek").textContent = on ? "🙈 藏起來" : "👁 看一下";
+}
+$("#setup-form").p1.oninput = $("#setup-form").p2.oninput = updateSetupChecks;
+$("#setup-peek").onclick = () => setupPeek(!setup.peek);
+$("#sum-peek").onclick = () => setupSumPeek(!setup.sumPeek);
+$("#setup-back").onclick = () => { setup.i--; renderSetupStep(); };
+$("#setup-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target, step = setup.steps[setup.i];
+  formError(f);
+  if (step === "password") {
+    const ok = setupChecks();
+    if (!ok.len) return formError(f, "密碼太短了，至少要 4 個字");
+    if (!ok.id) return formError(f, "密碼不能跟學號一樣，換一個吧");
+    if (EASY_PASSWORDS.includes(f.p1.value.toLowerCase())) return formError(f, "這個密碼太好猜了，換一個吧");
+    if (!ok.same) return formError(f, f.p2.value ? "兩次打的不一樣，再檢查一下" : "下面那一格也要再打一次密碼");
+    setupPeek(false);
+  }
+  if (step === "hint") {
+    if (!setup.qid) return formError(f, "先選一個問題");
+    if (!f.hint_answer.value.trim()) return formError(f, "把答案寫在下面的格子裡");
+  }
+  if (step !== "confirm") { setup.i++; return renderSetupStep(); }
+  const body = { new_password: f.p1.value };
+  if (setup.qid) { body.hint_question_id = setup.qid; body.hint_answer = f.hint_answer.value; }
+  const btn = $("#setup-next"); btn.disabled = true;
+  try { state.user = await api.invoke("setup", body); f.reset(); route(); } catch (err) { formError(f, err.message); }
+  btn.disabled = false;
 };
 
 // ---------- 選寵物 ----------

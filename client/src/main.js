@@ -3,6 +3,8 @@ const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage } = require
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const net = require("net");
+const os = require("os");
 const { unlocked, UNLOCKS } = require("./shared/unlocks.js");
 // 寵物可以換的毛色（assets/pets/colors.js 是給網頁用的，這裡把 JSON 那段讀出來）
 let PET_COLORS = {};
@@ -88,6 +90,19 @@ async function call(method, p, body, token = session && session.token) {
     throw new ApiError(typeof d === "string" ? d : "資料格式不對，請再試一次", r.status);
   }
   return data;
+}
+
+// 這台電腦連到伺服器時用的 IP（登入時告訴伺服器，老師才查得到是哪一台電腦；NAS 的 Docker 常常看不到真正的 IP）
+function localIp() {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(getServer()); } catch { return resolve(""); }
+    const sock = net.connect({ host: u.hostname, port: +u.port || (u.protocol === "https:" ? 443 : 80) });
+    const done = (ip) => { resolve(ip); sock.destroy(); };
+    sock.setTimeout(2000, () => done(""));
+    sock.once("connect", () => done(sock.localAddress || ""));
+    sock.once("error", () => done(""));
+  });
 }
 
 // ---------- 斷線暫存：練習紀錄先存在這台電腦，連上線再補傳 ----------
@@ -296,7 +311,8 @@ const handlers = {
   "app-version": () => app.getVersion(),
   "set-server": (url) => { const scope = setServer(url); broadcast(); return { server: getServer(), scope }; },
   "test-server": async () => call("GET", "/api/health"),
-  "login": async ({ username, password }) => onLoggedIn(await call("POST", "/api/auth/login", { username, password }, null)),
+  "login": async ({ username, password }) => onLoggedIn(await call("POST", "/api/auth/login",
+    { username, password, client_ip: await localIp(), computer: os.hostname() }, null)),
   "logout": () => logout(),
   "hint-questions": () => call("GET", "/api/auth/hint-questions", undefined, null),
   "get-hint": (username) => call("GET", `/api/auth/hint?username=${encodeURIComponent(username)}`, undefined, null),

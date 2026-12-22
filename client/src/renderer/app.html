@@ -16,6 +16,7 @@
     <form id="login-form">
       <label>帳號（學號）</label><input name="username" autocomplete="off" required>
       <label>密碼</label><input name="password" type="password" required>
+      <p class="muted login-tip">一到四年級：密碼就是你的學號。<br>五、六年級：第一次登入時，密碼也是學號。</p>
       <div class="error"></div>
       <button class="big">登入</button>
     </form>
@@ -57,19 +58,55 @@
   </div>
 </section>
 
-<!-- 第一次登入：設定密碼與提示問題 -->
+<!-- 設定密碼與提示問題：寵物一步一步帶著做（升上五年級、第一次登入、老師重設密碼後） -->
 <section id="s-setup" class="screen center">
-  <div class="card narrow">
-    <h1>設定你自己的密碼</h1>
-    <p class="muted">第一次登入（或老師幫你重設密碼後），要先設定一個只有你知道的密碼。</p>
-    <form id="setup-form">
-      <label>新密碼（至少 4 個字，不能跟學號一樣）</label><input name="p1" type="password" required minlength="4">
-      <label>再輸入一次</label><input name="p2" type="password" required>
-      <div id="hint-fields">
-        <label>選一個提示問題（忘記密碼時用）</label><select name="hint_question_id"></select>
-        <label>你的答案（不要告訴別人喔）</label><input name="hint_answer" autocomplete="off">
+  <div class="card setup">
+    <div class="setup-guide">
+      <canvas id="setup-pet" width="128" height="128"></canvas>
+      <div class="setup-bubble" id="setup-say"></div>
+    </div>
+    <ol class="setup-steps" id="setup-steps"></ol>
+    <form id="setup-form" autocomplete="off">
+      <div data-step="intro">
+        <h1 id="setup-title"></h1>
+        <div class="setup-why">
+          <p><b>🔑 密碼是什麼？</b>密碼就像你家的鑰匙，只有你知道，別人就不能打開你的帳號。</p>
+          <p><b>🐾 為什麼要設定？</b><span id="setup-why"></span></p>
+          <p><b>⏱ 要做什麼？</b><span id="setup-what"></span></p>
+        </div>
       </div>
-      <div class="error"></div><button class="big">完成</button>
+      <div data-step="password" hidden>
+        <h1>想一個新密碼</h1>
+        <div class="setup-tip"><b>小訣竅：</b>用你記得住的英文單字加上數字，例如 <code>apple58</code>。<br>不要用這個例子，也不要用生日、1234 這種別人猜得到的。</div>
+        <div class="row">
+          <div><label>新密碼</label><input name="p1" type="password" maxlength="50"></div>
+          <div><label>再打一次一樣的密碼</label><input name="p2" type="password" maxlength="50"></div>
+        </div>
+        <div class="setup-peek"><button type="button" class="ghost" id="setup-peek">👁 看看我打了什麼</button><span id="setup-peek-text"></span></div>
+        <ul class="setup-checks" id="setup-checks">
+          <li data-check="len">至少 4 個字</li>
+          <li data-check="id">跟學號不一樣</li>
+          <li data-check="same">兩次打的一樣</li>
+        </ul>
+      </div>
+      <div data-step="hint" hidden>
+        <h1>選一個提示問題</h1>
+        <div class="setup-tip"><b>這是做什麼的？</b>以後忘記密碼時，答對這題就能自己換新密碼。<br>選一題你<b>以後也會記得答案</b>的，答案不要告訴別人。</div>
+        <div class="setup-questions" id="setup-questions"></div>
+        <label>我的答案</label><input name="hint_answer" autocomplete="off" maxlength="50" disabled placeholder="先選上面一個問題">
+      </div>
+      <div data-step="confirm" hidden>
+        <h1>最後檢查一次</h1>
+        <dl class="setup-summary">
+          <dt>帳號</dt><dd id="sum-user"></dd>
+          <dt>新密碼</dt><dd><span id="sum-pw"></span> <button type="button" class="ghost" id="sum-peek">👁 看一下</button></dd>
+          <dt class="sum-hint">提示問題</dt><dd class="sum-hint" id="sum-q"></dd>
+          <dt class="sum-hint">我的答案</dt><dd class="sum-hint" id="sum-a"></dd>
+        </dl>
+        <div class="setup-tip"><b>下次登入要用新密碼喔！</b>可以把密碼寫在聯絡簿裡，不要告訴同學。真的忘記了，請找老師幫忙。</div>
+      </div>
+      <div class="error"></div>
+      <div class="row"><button type="button" class="gray" id="setup-back">← 上一步</button><button class="setup-next" id="setup-next">下一步 →</button></div>
     </form>
   </div>
 </section>
