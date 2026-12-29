@@ -45,9 +45,9 @@ function placeOne(el, kind) {
 }
 function placeAccessories() {
   const hat = document.getElementById("acc-hat"), scarf = document.getElementById("acc-scarf");
-  const egg = !pet || pet.stage === "egg";
-  hat.hidden = egg || !wear.hat || !T.unlocked(pet, "hat");
-  scarf.hidden = egg || !wear.scarf || !T.unlocked(pet, "scarf");
+  const none = !pet || pet.stage === "egg" || !T.wearsAccessories(pet.species);
+  hat.hidden = none || !wear.hat || !T.unlocked(pet, "hat");
+  scarf.hidden = none || !wear.scarf || !T.unlocked(pet, "scarf");
   placeOne(hat, "hat"); placeOne(scarf, "scarf");
 }
 player.onframe = () => placeAccessories();
@@ -214,7 +214,7 @@ const interact = {
     setTimeout(() => { hearts(4); say("好好玩！再玩一次！", 2500); }, 3600);
   },
   wear(item) {
-    if (!T.unlocked(pet, item)) return;
+    if (!T.unlocked(pet, item) || !T.wearsAccessories(pet.species)) return;
     wear[item] = !wear[item]; localStorage.setItem("wear", JSON.stringify(wear));
     placeAccessories();
     if (wear[item]) { setMood("happy", 2500); hearts(3); say(item === "hat" ? "戴上帽子，好看嗎？" : "圍巾暖暖的～謝謝你！", 3000); }

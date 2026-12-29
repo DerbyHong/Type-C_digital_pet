@@ -616,3 +616,29 @@ def test_login_records(client, admin, monkeypatch):
     assert login_log.pick_ip("::ffff:192.168.5.8", "亂寫") == "192.168.5.8"
     uid = client.post("/api/admin/users/delete-bulk", json={"ids": [sid]}, headers=admin)
     assert uid.json()["deleted"] == 1
+
+
+def test_seasonal_prices(client, admin, monkeypatch):
+    from datetime import date
+    from app import shop
+    s = make_student(client, admin, "s061")
+    client.post("/api/pet", json={"species": "chick"}, headers=s)
+    uid = client.get("/api/auth/me", headers=s).json()["id"]
+    client.post(f"/api/admin/users/{uid}/coins", json={"add": 5000}, headers=admin)
+    item = lambda i: next(x for x in client.get("/api/shop", headers=s).json()["items"] if x["id"] == i)
+
+    for day, on_sale, until in [(date(2026, 11, 30), False, None), (date(2026, 12, 1), True, "2027-02-28"),
+                                (date(2028, 2, 29), True, "2028-02-29"), (date(2027, 3, 1), False, None)]:
+        monkeypatch.setattr(shop, "today", lambda d=day: d)
+        nian = item("pet-nian")
+        assert (nian["on_sale"], nian["price"], nian.get("sale_until")) == (on_sale, 1200 if on_sale else 2000, until)
+        assert item("pet-penguin")["price"] == 2000 and not item("pet-penguin")["on_sale"]  # 一般商品不打折
+
+    # 畫面上還是特價、伺服器已經恢復原價：不扣錢，請學生重看
+    r = client.post("/api/shop/buy", json={"item_id": "pet-nian", "price": 1200}, headers=s)
+    assert r.status_code == 400 and "2000" in r.json()["detail"]
+    r = client.post("/api/shop/buy", json={"item_id": "pet-nian", "price": 2000}, headers=s).json()
+    assert r["coins"] == 3000 and r["album"][0]["species_name"] == "年獸"
+    monkeypatch.setattr(shop, "today", lambda: date(2027, 1, 15))
+    r = client.post("/api/shop/buy", json={"item_id": "bg-newyear", "price": 200}, headers=s).json()
+    assert r["coins"] == 2800

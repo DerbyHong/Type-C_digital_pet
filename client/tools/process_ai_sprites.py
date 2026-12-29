@@ -118,7 +118,8 @@ def clear_bg(a):
     a = a.copy(); rgb = a[..., :3].astype(int); op = a[..., 3] > 0
     border = np.concatenate([op[0], op[-1], op[:, 0], op[:, -1]])
     if border.mean() < 0.5: return a
-    bgish = op & (rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)
+    magenta = (rgb[..., 0] > 190) & (rgb[..., 2] > 190) & (rgb[..., 1] < 90)   # 不能透明時指定的桃紅底
+    bgish = op & (((rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)) | magenta)
     lab, _ = ndimage.label(bgish)
     edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     if edge: a[np.isin(lab, list(edge)), 3] = 0
@@ -221,6 +222,23 @@ def quads(rgba, pick=None):
     else: pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
     return [cells[i] for i in pick]
 
+def grid4(rgba):
+    """一個階段一張圖（4×4：每列一個動作，待機／走路／開心／睡覺，每列 4 格）→ {動作: [4 格]}。
+    ChatGPT 的格子不一定平均，每條切線在理想位置附近找最空的地方。"""
+    def cuts(count):
+        n = len(count); out = [0]
+        for k in range(1, 4):
+            b, r = k * n // 4, n // 14
+            win = count[b - r:b + r]; idx = np.nonzero(win == win.min())[0]
+            out.append(b - r + int(idx[np.abs(idx - r).argmin()]))   # 一樣空的話，選最靠近平均切線的
+        return out + [n]
+    m = rgba[..., 3] > 100
+    ys = cuts(m.sum(1)); res = {}
+    for r, a in enumerate(('idle', 'walk', 'happy', 'sleep')):
+        band = rgba[ys[r]:ys[r + 1]]; xs = cuts((band[..., 3] > 100).sum(0))
+        res[a] = [trim_edges(band[:, xs[c]:xs[c + 1]]) for c in range(4)]
+    return res
+
 def place(frames_src, scale, mode='big', thr=0.03, _fit=False, rows=None):
     """把格子放進 F×F，每格各自對齊（ChatGPT 的 4 格位置常常沒對準，直接照切會上下左右跳）：
     - 左右：每格主體的中心對到畫布中央。
@@ -287,11 +305,15 @@ def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
     global ACCENT
     out = {}
-    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish'):
+    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish', 'nian', 'reindeer'):
         for st, H in STAGE_H.items():
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
             ACCENT = f'{sp}/{st}' in ACCENT_STAGES
             if sp in FLOAT_H: H = FLOAT_H[sp][st]
+            if g('all'):   # 四個動作在同一張圖：大小本來就一致，全部用待機的放大倍率
+                acts = grid4(load(g('all'))); sc = scale_for(acts['idle'][0], H)
+                for a, q in acts.items(): out[f'{sp}/{st}/{a}.png'] = place(q, sc, thr=0.004)
+                continue
             idle_scale = None
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)

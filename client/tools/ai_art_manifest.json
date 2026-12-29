@@ -850,6 +850,86 @@
    "action": null,
    "label": "河豚 領結",
    "en": "ITEM BOW TIE"
+  },
+  {
+   "id": "N1",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "nian",
+   "stage": "baby",
+   "action": "all",
+   "label": "年獸 幼年期（4 個動作一張）",
+   "en": "NIAN BABY full 4x4 sheet"
+  },
+  {
+   "id": "N2",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "nian",
+   "stage": "teen",
+   "action": "all",
+   "label": "年獸 成長期（4 個動作一張）",
+   "en": "NIAN TEEN full 4x4 sheet"
+  },
+  {
+   "id": "N3",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "nian",
+   "stage": "adult",
+   "action": "all",
+   "label": "年獸 成熟期（4 個動作一張）",
+   "en": "NIAN ADULT full 4x4 sheet"
+  },
+  {
+   "id": "R1",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "reindeer",
+   "stage": "baby",
+   "action": "all",
+   "label": "聖誕麋鹿 幼年期（4 個動作一張）",
+   "en": "REINDEER BABY full 4x4 sheet"
+  },
+  {
+   "id": "R2",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "reindeer",
+   "stage": "teen",
+   "action": "all",
+   "label": "聖誕麋鹿 成長期（4 個動作一張）",
+   "en": "REINDEER TEEN full 4x4 sheet"
+  },
+  {
+   "id": "R3",
+   "chat": "holiday",
+   "kind": "stage_sheet",
+   "species": "reindeer",
+   "stage": "adult",
+   "action": "all",
+   "label": "聖誕麋鹿 成熟期（4 個動作一張）",
+   "en": "REINDEER ADULT full 4x4 sheet"
+  },
+  {
+   "id": "B7",
+   "chat": "holiday",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "christmas",
+   "action": null,
+   "label": "背景 聖誕節",
+   "en": "BACKGROUND CHRISTMAS"
+  },
+  {
+   "id": "B8",
+   "chat": "holiday",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "newyear",
+   "action": null,
+   "label": "背景 農曆新年",
+   "en": "BACKGROUND NEWYEAR"
   }
  ]
 }

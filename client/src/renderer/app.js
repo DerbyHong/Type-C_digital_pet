@@ -387,7 +387,8 @@ $("#pw-form").onsubmit = async (e) => {
 // unlock：升級解鎖；shop：在金幣商店買（買到就能用，不用等級）
 const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" },
   { id: "nightmarket", name: "🏮 夜市", shop: "bg-nightmarket" }, { id: "hotspring", name: "♨️ 北投溫泉", shop: "bg-hotspring" },
-  { id: "snow", name: "⛄ 雪地", shop: "bg-snow" }, { id: "beach", name: "🏖 海邊", shop: "bg-beach" }];
+  { id: "snow", name: "⛄ 雪地", shop: "bg-snow" }, { id: "beach", name: "🏖 海邊", shop: "bg-beach" },
+  { id: "christmas", name: "🎄 聖誕節", shop: "bg-christmas" }, { id: "newyear", name: "🧨 農曆新年", shop: "bg-newyear" }];
 const owns = (itemId) => ((state.user && state.user.owned) || []).includes(itemId);
 // 這個帳號養過的寵物裡最高的等級（桌面上的＋相簿裡的）。
 // 練習背景是「帳號」的獎勵：解鎖過一次，換成等級比較低的寵物也還能用。
@@ -484,12 +485,18 @@ function shopCard(it, coins, preview) {
   const btn = it.owned ? `<button disabled>✅ 已經有了</button>`
     : lack > 0 ? `<button disabled>${COIN} ${it.price}</button><span class="need">還差 ${lack} 枚（大約再打對 ${lack} 個字）</span>`
       : `<button data-buy="${it.id}">${COIN} ${it.price} 買下來</button>`;
-  return `<div class="shop-item${it.owned ? " owned" : ""}">${preview}<b>${esc(it.name)}</b><small>${esc(it.desc)}</small>${btn}</div>`;
+  // 節慶商品：特價時顯示原價和特價最後一天；平常說明什麼時候會特價
+  const [, m, day] = (it.sale_until || "").split("-").map(Number);
+  const sale = it.owned || !it.seasonal ? ""
+    : it.on_sale ? `<span class="sale">🎊 限時特價到 ${m} 月 ${day} 日<br>原價 <s>${it.regular_price}</s></span>`
+      : `<span class="sale off">每年 12 月到 2 月特價</span>`;
+  return `<div class="shop-item${it.owned ? " owned" : ""}${it.on_sale && !it.owned ? " on-sale" : ""}">${preview}<b>${esc(it.name)}</b><small>${esc(it.desc)}</small>${sale}${btn}</div>`;
 }
 function renderShop() {
   const d = shopData; if (!d) return;
   $("#shop-coins").textContent = d.coins;
-  const pets = d.items.filter((i) => i.kind === "pet"), bgs = d.items.filter((i) => i.kind === "bg");
+  const items = [...d.items].sort((a, b) => !!b.on_sale - !!a.on_sale); // 特價中的排前面
+  const pets = items.filter((i) => i.kind === "pet"), bgs = items.filter((i) => i.kind === "bg");
   $("#shop-pets").innerHTML = pets.map((it) => shopCard(it, d.coins, `<canvas width="112" height="112" data-species="${it.species}"></canvas>`)).join("");
   $("#shop-bgs").innerHTML = bgs.map((it) => shopCard(it, d.coins, `<img class="bg-thumb" src="../../assets/backgrounds/${it.bg}.png" alt="">`)).join("");
   // 寵物預覽：成熟期開心的樣子（看看養大會變什麼樣）
@@ -500,7 +507,7 @@ async function buyItem(it, btn) {
   if (!confirm(`要用 ${it.price} 枚金幣買「${it.name}」嗎？買了就不能退喔！`)) return;
   btn.disabled = true;
   try {
-    const r = await api.invoke("shop-buy", it.id);
+    const r = await api.invoke("shop-buy", { id: it.id, price: it.price });
     shopData = r.shop;
     state.user.coins = r.coins; state.user.owned = r.owned; state.user.album = r.album;
     renderShop();
