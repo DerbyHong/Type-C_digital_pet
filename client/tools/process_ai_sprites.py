@@ -147,6 +147,18 @@ def bbox(rgba):
     ys, xs = np.nonzero(rgba[..., 3] > 100)
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
+PALETTE = None   # 一張圖 16 格共用的調色盤（stage_sheet 用）；None = 每格自己算
+def sheet_palette(rgba, gap=26):
+    """整張 4×4 圖共用一個調色盤：腮紅、舌頭、金角這種小面積的顏色不會被併掉，每格顏色也一致（不會閃爍）。"""
+    px = rgba[rgba[..., 3] > 100][:, :3].astype(int)
+    bins, inv, cnt = np.unique((px // 8) @ [1024, 32, 1], return_inverse=True, return_counts=True)
+    mean = np.stack([np.bincount(inv, px[:, i]) for i in range(3)], 1) / cnt[:, None]
+    pal = []
+    for i in np.argsort(-cnt):   # 從最多的顏色開始，跟已選的差夠多才收
+        if cnt[i] < 0.0004 * len(px): break
+        if all(np.linalg.norm(mean[i] - c) > gap for c in pal): pal.append(mean[i])
+    return np.round(pal).astype(int)
+
 def downsample(rgba, scale):
     """把 AI 假像素圖縮成真像素：每格取最多的顏色，外框深色優先。"""
     h, w = rgba.shape[:2]
@@ -162,7 +174,12 @@ def downsample(rgba, scale):
             pal = np.vstack([pal] + extra)
             pi = Image.new('P', (1, 1)); pi.putpalette([int(v) for v in pal.ravel()] + [0] * (768 - pal.size))
             q = rgb.quantize(palette=pi, dither=Image.Dither.NONE)
-    qi = np.asarray(q).astype(int)
+    if PALETTE is not None:
+        pal = PALETTE
+        px = rgba[..., :3].astype(int)
+        qi = np.stack([((px - c) ** 2).sum(-1) for c in pal]).argmin(0)
+    else:
+        qi = np.asarray(q).astype(int)
     qi = np.where(rgba[..., 3] > 100, qi, -1)
     dark = pal.sum(1) < 230
     out = np.zeros((th, tw, 4), np.uint8)
@@ -303,7 +320,7 @@ FRAME_PICK = {'cat/adult/sleep': [2, 3, 6, 7],
 
 def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
-    global ACCENT
+    global ACCENT, PALETTE
     out = {}
     for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish', 'nian', 'reindeer'):
         for st, H in STAGE_H.items():
@@ -311,8 +328,10 @@ def build(src_by_key):
             ACCENT = f'{sp}/{st}' in ACCENT_STAGES
             if sp in FLOAT_H: H = FLOAT_H[sp][st]
             if g('all'):   # 四個動作在同一張圖：大小本來就一致，全部用待機的放大倍率
-                acts = grid4(load(g('all'))); sc = scale_for(acts['idle'][0], H)
-                for a, q in acts.items(): out[f'{sp}/{st}/{a}.png'] = place(q, sc, thr=0.004)
+                src = load(g('all')); PALETTE = sheet_palette(src); acts = grid4(src); sc = scale_for(acts['idle'][0], H)
+                for a, q in acts.items():   # 待機和走路只留身體（ChatGPT 偶爾會多畫動作線，循環播放會一閃一閃）
+                    out[f'{sp}/{st}/{a}.png'] = place(q, sc, 'main' if a in ('idle', 'walk') else 'big', 0.004)
+                PALETTE = None
                 continue
             idle_scale = None
             if g('idle'):
