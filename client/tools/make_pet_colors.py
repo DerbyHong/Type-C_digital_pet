@@ -33,13 +33,18 @@ def is_fur(sp, h, l, s):
         return 200 <= h <= 290 and s <= 0.35 and 0.22 <= l <= 0.88
     if sp == "pufferfish":  # 黃色的身體；不含奶油色肚子、橘色的鰭、咖啡色斑點、深色輪廓
         return 36 <= h <= 52 and 0.58 <= l <= 0.86 and s >= 0.6
+    if sp == "nian":  # 藍綠色的身體；不含橘色鬃毛、金角、藍色的 z
+        return 150 <= h <= 197 and s >= 0.10 and 0.24 <= l <= 0.80
+    if sp == "reindeer":  # 栗子色的毛；不含鹿角、奶油色斑點、粉紅耳朵、紅鼻子、鈴鐺、深色蹄和輪廓
+        return 14 <= h <= 30 and 0.27 <= l <= 0.60 and 0.25 <= s <= 0.62
     return False
 
 
 # 每種寵物原本毛色的平均亮度（換色時以它為中心，保留原本的明暗變化）
 SOURCE_L = {"dog": 0.60, "cat": 0.66, "chick": 0.62,
             # 企鵝幼年是淺灰絨毛、長大變深藍，每個階段各自保留深淺；下面 COLORS 的亮度以成熟期為準
-            "penguin": {"baby": 0.66, "teen": 0.32, "adult": 0.31}, "pufferfish": 0.72}
+            "penguin": {"baby": 0.66, "teen": 0.32, "adult": 0.31}, "pufferfish": 0.72,
+            "nian": 0.47, "reindeer": 0.51}
 
 # 顏色：(id, 名稱, 色相, 飽和度, 亮度中心, 明暗對比倍數[, 搭配色])
 # 搭配色（目前只有狗狗用）：cream＝臉、胸口、腳掌的淺色 (色相, 飽和度, 亮度中心, 對比)；
@@ -86,6 +91,20 @@ COLORS = {
         ("mint", "薄荷綠", 155, 0.50, 0.70, 1.0),
         ("lavender", "薰衣草", 270, 0.50, 0.76, 1.0),
         ("white", "雪白", 45, 0.35, 0.90, 0.6),
+    ],
+    "nian": [
+        ("red", "喜氣紅", 4, 0.62, 0.52, 1.0),
+        ("pink", "桃花粉", 345, 0.65, 0.74, 0.9),
+        ("purple", "葡萄紫", 270, 0.35, 0.56, 1.0),
+        ("blue", "寶石藍", 215, 0.50, 0.50, 1.0),
+        ("black", "墨黑", 230, 0.12, 0.30, 0.8),
+    ],
+    "reindeer": [
+        ("white", "雪白", 30, 0.35, 0.90, 0.5),
+        ("silver", "銀灰", 215, 0.12, 0.62, 1.0),
+        ("pink", "草莓粉", 345, 0.60, 0.74, 0.9),
+        ("sky", "冰雪藍", 205, 0.55, 0.66, 1.0),
+        ("chocolate", "巧克力", 20, 0.42, 0.34, 0.9),
     ],
 }
 
@@ -180,10 +199,12 @@ def swatch(color):
     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
 
-def build(preview_dir=None):
+def build(preview_dir=None, only=None):
     manifest = {}
     for sp, colors in COLORS.items():
         manifest[sp] = [{"id": c[0], "name": c[1], "swatch": swatch(c)} for c in colors]
+        if only and sp not in only:
+            continue
         for c in colors:
             for st in STAGES:
                 for ac in ACTIONS:
@@ -218,6 +239,7 @@ def preview(sp, colors, out_dir, scale=3):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview")
+    ap.add_argument("--only", nargs="*", help="只重畫這幾種寵物（清單檔還是會列出全部）")
     a = ap.parse_args()
-    build(a.preview)
+    build(a.preview, a.only)
     print("完成")

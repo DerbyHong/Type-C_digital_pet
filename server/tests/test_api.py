@@ -634,6 +634,12 @@ def test_seasonal_prices(client, admin, monkeypatch):
         assert (nian["on_sale"], nian["price"], nian.get("sale_until")) == (on_sale, 1200 if on_sale else 2000, until)
         assert item("pet-penguin")["price"] == 2000 and not item("pet-penguin")["on_sale"]  # 一般商品不打折
 
+    # 端午節背景有自己的特價月份
+    monkeypatch.setattr(shop, "today", lambda: date(2027, 5, 1))
+    boat = item("bg-dragonboat")
+    assert (boat["price"], boat["sale_until"], boat["sale_label"]) == (200, "2027-06-30", "5 月到 6 月")
+    assert item("bg-lantern")["price"] == 300 and item("bg-lantern")["sale_label"] == "12 月到 2 月"
+
     # 畫面上還是特價、伺服器已經恢復原價：不扣錢，請學生重看
     r = client.post("/api/shop/buy", json={"item_id": "pet-nian", "price": 1200}, headers=s)
     assert r.status_code == 400 and "2000" in r.json()["detail"]

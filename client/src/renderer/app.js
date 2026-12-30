@@ -388,7 +388,8 @@ $("#pw-form").onsubmit = async (e) => {
 const BACKGROUNDS = [{ id: "none", name: "預設" }, { id: "grass", name: "🌿 草原", unlock: "bg-grass" }, { id: "stars", name: "🌙 星空", unlock: "bg-stars" },
   { id: "nightmarket", name: "🏮 夜市", shop: "bg-nightmarket" }, { id: "hotspring", name: "♨️ 北投溫泉", shop: "bg-hotspring" },
   { id: "snow", name: "⛄ 雪地", shop: "bg-snow" }, { id: "beach", name: "🏖 海邊", shop: "bg-beach" },
-  { id: "christmas", name: "🎄 聖誕節", shop: "bg-christmas" }, { id: "newyear", name: "🧨 農曆新年", shop: "bg-newyear" }];
+  { id: "christmas", name: "🎄 聖誕節", shop: "bg-christmas" }, { id: "newyear", name: "🧨 農曆新年", shop: "bg-newyear" },
+  { id: "lantern", name: "🏮 元宵節", shop: "bg-lantern" }, { id: "dragonboat", name: "🐲 端午節", shop: "bg-dragonboat" }];
 const owns = (itemId) => ((state.user && state.user.owned) || []).includes(itemId);
 // 這個帳號養過的寵物裡最高的等級（桌面上的＋相簿裡的）。
 // 練習背景是「帳號」的獎勵：解鎖過一次，換成等級比較低的寵物也還能用。
@@ -489,7 +490,7 @@ function shopCard(it, coins, preview) {
   const [, m, day] = (it.sale_until || "").split("-").map(Number);
   const sale = it.owned || !it.seasonal ? ""
     : it.on_sale ? `<span class="sale">🎊 限時特價到 ${m} 月 ${day} 日<br>原價 <s>${it.regular_price}</s></span>`
-      : `<span class="sale off">每年 12 月到 2 月特價</span>`;
+      : `<span class="sale off">每年 ${esc(it.sale_label)}特價</span>`;
   return `<div class="shop-item${it.owned ? " owned" : ""}${it.on_sale && !it.owned ? " on-sale" : ""}">${preview}<b>${esc(it.name)}</b><small>${esc(it.desc)}</small>${sale}${btn}</div>`;
 }
 function renderShop() {

@@ -930,6 +930,26 @@
    "action": null,
    "label": "背景 農曆新年",
    "en": "BACKGROUND NEWYEAR"
+  },
+  {
+   "id": "B9",
+   "chat": "holiday",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "lantern",
+   "action": null,
+   "label": "背景 元宵節",
+   "en": "BACKGROUND LANTERN"
+  },
+  {
+   "id": "B10",
+   "chat": "holiday",
+   "kind": "bg",
+   "species": "bg",
+   "stage": "dragonboat",
+   "action": null,
+   "label": "背景 端午節",
+   "en": "BACKGROUND DRAGONBOAT"
   }
  ]
 }

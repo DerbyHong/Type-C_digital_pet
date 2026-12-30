@@ -157,6 +157,13 @@ def sheet_palette(rgba, gap=26):
     for i in np.argsort(-cnt):   # 從最多的顏色開始，跟已選的差夠多才收
         if cnt[i] < 0.0004 * len(px): break
         if all(np.linalg.norm(mean[i] - c) > gap for c in pal): pal.append(mean[i])
+    # 第二輪：剩下離調色盤還很遠的像素（紅鼻子、項圈、藍色的 z，面積小、深淺又分散）用比較粗的格子再找一次
+    for _ in range(12):
+        far = px[np.min([((px - c) ** 2).sum(1) for c in pal], axis=0) > 45 ** 2]
+        if len(far) < 0.0001 * len(px): break
+        _, inv, cnt = np.unique((far // 32) @ [64, 8, 1], return_inverse=True, return_counts=True)
+        if cnt.max() < 0.0001 * len(px): break
+        pal.append(np.median(far[inv == cnt.argmax()], axis=0))
     return np.round(pal).astype(int)
 
 def downsample(rgba, scale):
@@ -182,6 +189,7 @@ def downsample(rgba, scale):
         qi = np.asarray(q).astype(int)
     qi = np.where(rgba[..., 3] > 100, qi, -1)
     dark = pal.sum(1) < 230
+    if PALETTE is not None: dark &= np.ptp(pal, axis=1) < 60   # 深綠項圈、深紅繩子不算外框
     out = np.zeros((th, tw, 4), np.uint8)
     for y in range(th):
         y0, y1 = int(y * h / th), max(int(y * h / th) + 1, int((y + 1) * h / th))
@@ -387,7 +395,7 @@ def build(src_by_key):
             name = key[5:]
             res['../items/' + name + '.png'] = item_fit(load(p), ITEM_FIT[name]) if name in ITEM_FIT else item_sprite(load(p), bottom=name == 'hat')
         elif key.startswith('bg/'):
-            res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
+            res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p), top=key[3:] in BG_TOP, colors=256 if key[3:] in BG_RICH else 32)
     return res
 
 def pink_mouth(sheet_img):
@@ -459,13 +467,15 @@ def item_fit(rgba, fit):
     c.alpha_composite(sm, (max(0, cx - sm.width // 2), yy - sm.height if mode == 'bottom' else yy)); return c
 
 BG_W, BG_H = 480, 300
-def background(im):
-    """背景：裁成 16:10 置中，縮成 480×300，限制 32 色維持像素風。"""
+BG_RICH = {'christmas', 'newyear', 'lantern', 'dragonboat'}   # 顏色多：32 色會讓紅燈籠、粉紅花褪色
+BG_TOP = {'christmas'}   # 裁切時保留最上面（聖誕樹頂的星星），只裁下面
+def background(im, top=False, colors=32):
+    """背景：裁成 16:10 置中，縮成 480×300，限制顏色數維持像素風。"""
     im = im.convert('RGB'); w, h = im.size
     if w / h > BG_W / BG_H: nw = round(h * BG_W / BG_H); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
-    else: nh = round(w * BG_H / BG_W); im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    else: nh = round(w * BG_H / BG_W); y = 0 if top else (h - nh) // 2; im = im.crop((0, y, w, y + nh))
     im = im.resize((BG_W, BG_H), Image.BOX)
-    return im.quantize(colors=32, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
+    return im.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
 
 def preview(sheets, path):
     keys = sorted(k for k in sheets if not k.startswith('..')); cols = 6; cw, ch = F * 2 + 8, F * 2 + 22

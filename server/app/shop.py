@@ -3,7 +3,7 @@
   被反作弊擋下來的那幾分鐘不算；完成限時任務另外有金幣。
 - 用金幣可以買新寵物（企鵝、河豚）和練習背景。買到的寵物以一顆蛋放進寵物相簿，馬上可以「叫出來」養。
 - 買到的背景不用等級就能用。
-- 節慶商品（有 sale_price）每年 12 月～隔年 2 月特價，其他月份還是買得到，用原價 price。
+- 節慶商品（有 sale_price）每年在 sale_months 那幾個月特價，其他月份還是買得到，用原價 price。
 """
 from datetime import datetime, timedelta, timezone
 
@@ -14,7 +14,7 @@ from .models import PetAlbum, Purchase, User
 
 COINS_PER_UNIT = 1
 
-SALE_MONTHS = (12, 1, 2)
+WINTER, DRAGON_BOAT = (12, 1, 2), (5, 6)  # 特價月份：聖誕節～元宵節、端午節
 TAIWAN = timezone(timedelta(hours=8))  # 台灣沒有日光節約時間；不靠 NAS 容器的時區設定
 
 # kind：pet 寵物（species 是寵物種類）、bg 練習背景（學生端 assets/backgrounds/<id>.png）
@@ -33,6 +33,9 @@ ITEMS = [
      "desc": "紅鼻子的小麋鹿，長大會長出漂亮的鹿角。"},
     {"id": "bg-christmas", "kind": "bg", "bg": "christmas", "name": "聖誕節", "price": 300, "sale_price": 200, "desc": "亮晶晶的聖誕樹和下雪的小屋。"},
     {"id": "bg-newyear", "kind": "bg", "bg": "newyear", "name": "農曆新年", "price": 300, "sale_price": 200, "desc": "紅燈籠、鞭炮和梅花，過年囉！"},
+    {"id": "bg-lantern", "kind": "bg", "bg": "lantern", "name": "元宵節", "price": 300, "sale_price": 200, "desc": "月亮下的湖邊燈會。"},
+    {"id": "bg-dragonboat", "kind": "bg", "bg": "dragonboat", "name": "端午節", "price": 300, "sale_price": 200, "sale_months": DRAGON_BOAT,
+     "desc": "河邊的龍舟，還有香香的粽子。"},
 ]
 BY_ID = {i["id"]: i for i in ITEMS}
 
@@ -43,14 +46,17 @@ def today():
 
 def priced(item: dict) -> dict:
     """學生現在看到的價格。特價中：price 是特價、regular_price 是原價、sale_until 是特價最後一天。"""
-    out = {k: v for k, v in item.items() if k != "sale_price"}
+    out = {k: v for k, v in item.items() if k not in ("sale_price", "sale_months")}
     day = today()
     out["seasonal"] = "sale_price" in item
-    out["on_sale"] = out["seasonal"] and day.month in SALE_MONTHS
+    months = item.get("sale_months", WINTER)
+    out["on_sale"] = out["seasonal"] and day.month in months
+    if out["seasonal"]:
+        out["sale_label"] = f"{months[0]} 月到 {months[-1]} 月"
     if out["on_sale"]:
-        year = day.year + (day.month == 12)
+        year = day.year + (day.month > months[-1])  # 12 月開始的特價到隔年才結束
         out["regular_price"], out["price"] = item["price"], item["sale_price"]
-        out["sale_until"] = (datetime(year, 3, 1) - timedelta(days=1)).date().isoformat()
+        out["sale_until"] = (datetime(year, months[-1] + 1, 1) - timedelta(days=1)).date().isoformat()
     return out
 
 
