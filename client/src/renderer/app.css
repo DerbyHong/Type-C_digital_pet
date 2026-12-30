@@ -212,10 +212,10 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #s-practice.bg-nightmarket { background: url(../../assets/backgrounds/nightmarket.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-hotspring { background: url(../../assets/backgrounds/hotspring.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-snow { background: url(../../assets/backgrounds/snow.png) center / cover no-repeat; image-rendering: pixelated; }
-#s-practice.bg-christmas { background: url(../../assets/backgrounds/christmas.png) center / cover no-repeat; image-rendering: pixelated; }
-#s-practice.bg-newyear { background: url(../../assets/backgrounds/newyear.png) center / cover no-repeat; image-rendering: pixelated; }
-#s-practice.bg-lantern { background: url(../../assets/backgrounds/lantern.png) center / cover no-repeat; image-rendering: pixelated; }
-#s-practice.bg-dragonboat { background: url(../../assets/backgrounds/dragonboat.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-christmas { background: url(../../assets/backgrounds/christmas.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-newyear { background: url(../../assets/backgrounds/newyear.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-lantern { background: url(../../assets/backgrounds/lantern.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-dragonboat { background: url(../../assets/backgrounds/dragonboat.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-beach { background: url(../../assets/backgrounds/beach.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-nightmarket .finger { color: #fff; }
 .quest { border-top: 1px dashed #b9cde4; padding: 6px 0; }
