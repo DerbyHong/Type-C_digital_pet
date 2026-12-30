@@ -118,7 +118,8 @@ def clear_bg(a):
     a = a.copy(); rgb = a[..., :3].astype(int); op = a[..., 3] > 0
     border = np.concatenate([op[0], op[-1], op[:, 0], op[:, -1]])
     if border.mean() < 0.5: return a
-    bgish = op & (rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)
+    magenta = (rgb[..., 0] > 190) & (rgb[..., 2] > 190) & (rgb[..., 1] < 90)   # 不能透明時指定的桃紅底
+    bgish = op & (((rgb.min(-1) > 175) & (rgb.max(-1) - rgb.min(-1) < 30)) | magenta)
     lab, _ = ndimage.label(bgish)
     edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     if edge: a[np.isin(lab, list(edge)), 3] = 0
@@ -146,6 +147,25 @@ def bbox(rgba):
     ys, xs = np.nonzero(rgba[..., 3] > 100)
     return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
+PALETTE = None   # 一張圖 16 格共用的調色盤（stage_sheet 用）；None = 每格自己算
+def sheet_palette(rgba, gap=26):
+    """整張 4×4 圖共用一個調色盤：腮紅、舌頭、金角這種小面積的顏色不會被併掉，每格顏色也一致（不會閃爍）。"""
+    px = rgba[rgba[..., 3] > 100][:, :3].astype(int)
+    bins, inv, cnt = np.unique((px // 8) @ [1024, 32, 1], return_inverse=True, return_counts=True)
+    mean = np.stack([np.bincount(inv, px[:, i]) for i in range(3)], 1) / cnt[:, None]
+    pal = []
+    for i in np.argsort(-cnt):   # 從最多的顏色開始，跟已選的差夠多才收
+        if cnt[i] < 0.0004 * len(px): break
+        if all(np.linalg.norm(mean[i] - c) > gap for c in pal): pal.append(mean[i])
+    # 第二輪：剩下離調色盤還很遠的像素（紅鼻子、項圈、藍色的 z，面積小、深淺又分散）用比較粗的格子再找一次
+    for _ in range(12):
+        far = px[np.min([((px - c) ** 2).sum(1) for c in pal], axis=0) > 45 ** 2]
+        if len(far) < 0.0001 * len(px): break
+        _, inv, cnt = np.unique((far // 32) @ [64, 8, 1], return_inverse=True, return_counts=True)
+        if cnt.max() < 0.0001 * len(px): break
+        pal.append(np.median(far[inv == cnt.argmax()], axis=0))
+    return np.round(pal).astype(int)
+
 def downsample(rgba, scale):
     """把 AI 假像素圖縮成真像素：每格取最多的顏色，外框深色優先。"""
     h, w = rgba.shape[:2]
@@ -161,9 +181,15 @@ def downsample(rgba, scale):
             pal = np.vstack([pal] + extra)
             pi = Image.new('P', (1, 1)); pi.putpalette([int(v) for v in pal.ravel()] + [0] * (768 - pal.size))
             q = rgb.quantize(palette=pi, dither=Image.Dither.NONE)
-    qi = np.asarray(q).astype(int)
+    if PALETTE is not None:
+        pal = PALETTE
+        px = rgba[..., :3].astype(int)
+        qi = np.stack([((px - c) ** 2).sum(-1) for c in pal]).argmin(0)
+    else:
+        qi = np.asarray(q).astype(int)
     qi = np.where(rgba[..., 3] > 100, qi, -1)
     dark = pal.sum(1) < 230
+    if PALETTE is not None: dark &= np.ptp(pal, axis=1) < 60   # 深綠項圈、深紅繩子不算外框
     out = np.zeros((th, tw, 4), np.uint8)
     for y in range(th):
         y0, y1 = int(y * h / th), max(int(y * h / th) + 1, int((y + 1) * h / th))
@@ -220,6 +246,23 @@ def quads(rgba, pick=None):
     if pick and max(pick) < n: pass   # 指定要哪 4 格（見 FRAME_PICK）
     else: pick = [round(i * n / 4) for i in range(4)] if n > 4 else list(range(n)) + [n - 1] * (4 - n)
     return [cells[i] for i in pick]
+
+def grid4(rgba):
+    """一個階段一張圖（4×4：每列一個動作，待機／走路／開心／睡覺，每列 4 格）→ {動作: [4 格]}。
+    ChatGPT 的格子不一定平均，每條切線在理想位置附近找最空的地方。"""
+    def cuts(count):
+        n = len(count); out = [0]
+        for k in range(1, 4):
+            b, r = k * n // 4, n // 14
+            win = count[b - r:b + r]; idx = np.nonzero(win == win.min())[0]
+            out.append(b - r + int(idx[np.abs(idx - r).argmin()]))   # 一樣空的話，選最靠近平均切線的
+        return out + [n]
+    m = rgba[..., 3] > 100
+    ys = cuts(m.sum(1)); res = {}
+    for r, a in enumerate(('idle', 'walk', 'happy', 'sleep')):
+        band = rgba[ys[r]:ys[r + 1]]; xs = cuts((band[..., 3] > 100).sum(0))
+        res[a] = [trim_edges(band[:, xs[c]:xs[c + 1]]) for c in range(4)]
+    return res
 
 def place(frames_src, scale, mode='big', thr=0.03, _fit=False, rows=None):
     """把格子放進 F×F，每格各自對齊（ChatGPT 的 4 格位置常常沒對準，直接照切會上下左右跳）：
@@ -285,13 +328,19 @@ FRAME_PICK = {'cat/adult/sleep': [2, 3, 6, 7],
 
 def build(src_by_key):
     """回傳 {輸出相對路徑: PIL 圖}。"""
-    global ACCENT
+    global ACCENT, PALETTE
     out = {}
-    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish'):
+    for sp in ('chick', 'cat', 'dog', 'penguin', 'pufferfish', 'nian', 'reindeer'):
         for st, H in STAGE_H.items():
             g = lambda a: src_by_key.get(f'{sp}/{st}/{a}')
             ACCENT = f'{sp}/{st}' in ACCENT_STAGES
             if sp in FLOAT_H: H = FLOAT_H[sp][st]
+            if g('all'):   # 四個動作在同一張圖：大小本來就一致，全部用待機的放大倍率
+                src = load(g('all')); PALETTE = sheet_palette(src); acts = grid4(src); sc = scale_for(acts['idle'][0], H)
+                for a, q in acts.items():   # 待機和走路只留身體（ChatGPT 偶爾會多畫動作線，循環播放會一閃一閃）
+                    out[f'{sp}/{st}/{a}.png'] = place(q, sc, 'main' if a in ('idle', 'walk') else 'big', 0.004)
+                PALETTE = None
+                continue
             idle_scale = None
             if g('idle'):
                 src = load(g('idle')); q = quads(src); idle_scale = scale_for(q[0], H)
@@ -346,7 +395,7 @@ def build(src_by_key):
             name = key[5:]
             res['../items/' + name + '.png'] = item_fit(load(p), ITEM_FIT[name]) if name in ITEM_FIT else item_sprite(load(p), bottom=name == 'hat')
         elif key.startswith('bg/'):
-            res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p))
+            res['../backgrounds/' + key[3:] + '.png'] = background(Image.open(p), top=key[3:] in BG_TOP, colors=256 if key[3:] in BG_RICH else 32)
     return res
 
 def pink_mouth(sheet_img):
@@ -418,13 +467,15 @@ def item_fit(rgba, fit):
     c.alpha_composite(sm, (max(0, cx - sm.width // 2), yy - sm.height if mode == 'bottom' else yy)); return c
 
 BG_W, BG_H = 480, 300
-def background(im):
-    """背景：裁成 16:10 置中，縮成 480×300，限制 32 色維持像素風。"""
+BG_RICH = {'christmas', 'newyear', 'lantern', 'dragonboat'}   # 顏色多：32 色會讓紅燈籠、粉紅花褪色
+BG_TOP = {'christmas'}   # 裁切時保留最上面（聖誕樹頂的星星），只裁下面
+def background(im, top=False, colors=32):
+    """背景：裁成 16:10 置中，縮成 480×300，限制顏色數維持像素風。"""
     im = im.convert('RGB'); w, h = im.size
     if w / h > BG_W / BG_H: nw = round(h * BG_W / BG_H); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
-    else: nh = round(w * BG_H / BG_W); im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+    else: nh = round(w * BG_H / BG_W); y = 0 if top else (h - nh) // 2; im = im.crop((0, y, w, y + nh))
     im = im.resize((BG_W, BG_H), Image.BOX)
-    return im.quantize(colors=32, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
+    return im.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGBA')
 
 def preview(sheets, path):
     keys = sorted(k for k in sheets if not k.startswith('..')); cols = 6; cw, ch = F * 2 + 8, F * 2 + 22

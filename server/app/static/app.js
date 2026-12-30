@@ -175,7 +175,7 @@ async function renderStudent(id) {
       <div class="row" style="margin-top:12px">
         <div><label>給金幣（枚，可填負數）</label><input id="t-coins" type="number" value="500"></div>
         <button id="t-addcoins">給金幣</button>
-        <span class="muted">目前 ${d.coins || 0} 枚。企鵝、河豚 2000 枚，背景 300 枚。</span>
+        <span class="muted">目前 ${d.coins || 0} 枚。寵物 2000 枚，背景 300 枚；節慶商品在節慶月份特價。</span>
       </div>
       <div class="row" style="margin-top:12px">
         <button class="gray" id="t-addquest">新增一個限時任務（不用等一天）</button>

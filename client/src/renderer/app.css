@@ -212,6 +212,10 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 #s-practice.bg-nightmarket { background: url(../../assets/backgrounds/nightmarket.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-hotspring { background: url(../../assets/backgrounds/hotspring.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-snow { background: url(../../assets/backgrounds/snow.png) center / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-christmas { background: url(../../assets/backgrounds/christmas.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-newyear { background: url(../../assets/backgrounds/newyear.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-lantern { background: url(../../assets/backgrounds/lantern.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
+#s-practice.bg-dragonboat { background: url(../../assets/backgrounds/dragonboat.png) center top 60px / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-beach { background: url(../../assets/backgrounds/beach.png) center / cover no-repeat; image-rendering: pixelated; }
 #s-practice.bg-nightmarket .finger { color: #fff; }
 .quest { border-top: 1px dashed #b9cde4; padding: 6px 0; }
@@ -255,6 +259,9 @@ button.feed { background: #e8913a; box-shadow: 0 3px 0 #b86a1f; }
 .shop-item .price { font-weight: bold; color: #b9661f; }
 .shop-item button { width: 100%; }
 .shop-item.owned { background: #f1f8ec; }
+.shop-item.on-sale { box-shadow: 0 0 0 3px #e0483e, 0 4px 16px rgba(59,42,32,.08); }
+.shop-item .sale { font-size: 14px; font-weight: bold; color: #c4352b; }
+.shop-item .sale.off { color: #8b7f72; font-weight: normal; }
 .shop-item .need { font-size: 13px; color: #8b7f72; }
 .shop-msg { background: #e6f5df; border: 2px solid #8cc47a; color: #2f6a24; border-radius: 12px; padding: 10px 14px; font-weight: bold; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .shop-msg button { padding: 6px 14px; font-size: 16px; }

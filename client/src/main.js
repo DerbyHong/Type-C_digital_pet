@@ -5,7 +5,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const net = require("net");
 const os = require("os");
-const { unlocked, UNLOCKS } = require("./shared/unlocks.js");
+const { unlocked, UNLOCKS, wearsAccessories } = require("./shared/unlocks.js");
 // 寵物可以換的毛色（assets/pets/colors.js 是給網頁用的，這裡把 JSON 那段讀出來）
 let PET_COLORS = {};
 try {
@@ -382,8 +382,8 @@ const handlers = {
     setCoins(r.coins);
     return r;
   },
-  "shop-buy": async (itemId) => {
-    const r = await call("POST", "/api/shop/buy", { item_id: itemId });
+  "shop-buy": async ({ id, price }) => {
+    const r = await call("POST", "/api/shop/buy", { item_id: id, price });
     setCoins(r.coins); session.user.owned = r.owned; session.user.album = r.album;
     broadcast();
     say(r.bought.kind === "pet" ? `哇！買了一顆${r.bought.name}的蛋！在寵物相簿裡喔！` : `買了新的練習背景「${r.bought.name}」！`, "happy");
@@ -417,10 +417,10 @@ const handlers = {
       { label: "摸摸牠", click: act("pet") },
       { label: "點心", submenu: [item("cookie", "🍪 小餅乾", act("cookie")), item("cake", "🍰 蛋糕", act("cake"))] },
       { label: "動作", submenu: [item("spin", "轉圈圈", act("spin")), item("dance", "跳舞", act("dance")), item("ball", "⚽ 玩球", act("ball"))] },
-      { label: "配件", submenu: [
+      ...(pet && !wearsAccessories(pet.species) ? [{ label: `配件（${pet.species_name}自己就有裝飾，不戴配件）`, enabled: false }] : [{ label: "配件", submenu: [
         item("hat", "帽子", act("wear", "hat"), { type: "checkbox", checked: !!hat }),
         item("scarf", "圍巾", act("wear", "scarf"), { type: "checkbox", checked: !!scarf }),
-      ] },
+      ] }]),
       ...((PET_COLORS[pet && pet.species] || []).length ? [item("color", "🎨 換毛色", null, {
         click: undefined,
         submenu: [{ id: "", name: "原色" }, ...PET_COLORS[pet.species]].map((c) => ({

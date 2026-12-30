@@ -1,4 +1,4 @@
-"""商店商品的開發用佔位圖：企鵝、河豚（三個階段 × 四個動作）和四張練習背景。
+"""商店商品的開發用佔位圖：企鵝、河豚、年獸、麋鹿（三個階段 × 四個動作）和四張練習背景。
 正式美術做好後，用 tools/process_ai_sprites.py 照同樣檔名覆蓋就好，不用改程式。
 
 - 寵物：assets/pets/<penguin|pufferfish>/<baby|teen|adult>/<idle|walk|happy|sleep>.png，2×2 排列，每格 64×64（先畫 32×32 再放大 2 倍）
@@ -87,7 +87,44 @@ def pufferfish(d, s, action, f):
         d.text((cx + r - 2, max(0, cy - r - 10)), "z", fill=OUTLINE)
 
 
-DRAW = {"penguin": penguin, "pufferfish": pufferfish}
+def beast(d, s, action, f, body, mane, horn):
+    """年獸、麋鹿共用的四腳獸暫代圖。"""
+    w, h = int(s * 0.9), int(s * 0.8)
+    x0, y0 = 16 - w // 2, 30 - h + BOB[action][f]
+    if action != "sleep":
+        for i, lx in enumerate((x0 + 2, x0 + w - 5)):
+            lift = 1 if action == "walk" and (f + i) % 2 else 0
+            d.rectangle([lx, 26 + min(0, BOB[action][f]), lx + 2, 30 - lift + min(0, BOB[action][f])], fill=body, outline=OUTLINE)
+    d.ellipse([x0, y0 + h // 3, x0 + w - 3, y0 + h - 1], fill=body, outline=OUTLINE)
+    hx = x0 + w // 3
+    horn(d, hx + w // 3, y0, s)
+    if mane:
+        d.ellipse([hx - 2, y0 - 1, x0 + w, y0 + int(h * 0.75)], fill=mane, outline=OUTLINE)
+    d.ellipse([hx, y0 + 1, x0 + w, y0 + int(h * 0.7)], fill=body, outline=OUTLINE)
+    ex, ey = hx + w // 3, y0 + h // 3
+    if action in ("sleep", "happy") or (action == "idle" and f == 2):
+        d.line([ex - 1, ey, ex + 1, ey], fill=OUTLINE)
+    else:
+        d.rectangle([ex, ey - 1, ex + 1, ey], fill=OUTLINE)
+    return x0 + w, ey + 2
+
+
+def nian(d, s, action, f):
+    horn = lambda d, x, y, s: d.polygon([(x - 2, y + 2), (x, y - s // 7), (x + 2, y + 2)], fill=(242, 193, 78, 255), outline=OUTLINE)
+    beast(d, s, action, f, (78, 168, 170, 255), (242, 154, 62, 255), horn)
+
+
+def reindeer(d, s, action, f):
+    def horn(d, x, y, s):
+        if s > SIZES["baby"]:
+            for k in (-3, 3):
+                d.line([x, y + 2, x + k, y - s // 7], fill=OUTLINE)
+                d.point([(x + k + (1 if k > 0 else -1), y - 1)], fill=OUTLINE)
+    nx, ny = beast(d, s, action, f, (160, 110, 72, 255), None, horn)
+    d.rectangle([nx - 2, ny - 1, nx, ny + 1], fill=(224, 72, 62, 255))
+
+
+DRAW = {"penguin": penguin, "pufferfish": pufferfish, "nian": nian, "reindeer": reindeer}
 
 
 def sheet(species, stage, action):
@@ -161,7 +198,23 @@ def bg_beach(d, rnd):
         d.ellipse([x, y, x + 10, y + 6], fill=(245, 170, 150))
 
 
-BACKGROUNDS = {"nightmarket": bg_nightmarket, "hotspring": bg_hotspring, "snow": bg_snow, "beach": bg_beach}
+def bg_christmas(d, rnd):
+    bg_snow(d, rnd)
+    d.polygon([(70, 60), (10, 250), (130, 250)], fill=(50, 120, 80), outline=OUTLINE)
+    for x, y in [(70, 100), (55, 150), (85, 170), (40, 215), (75, 225), (105, 220)]:
+        d.ellipse([x, y, x + 8, y + 8], fill=rnd.choice([(224, 72, 62), (242, 193, 78), (74, 144, 217)]))
+
+
+def bg_newyear(d, rnd):
+    gradient(d, (250, 214, 170), (255, 240, 214), 0, 300)
+    d.rectangle([0, 250, 480, 300], fill=(190, 70, 60))
+    for x in (40, 100, 380, 440):
+        d.line([x, 0, x, 40], fill=OUTLINE)
+        d.ellipse([x - 22, 40, x + 22, 80], fill=(224, 72, 62), outline=OUTLINE)
+        d.rectangle([x - 8, 36, x + 8, 41], fill=(242, 193, 78))
+
+
+BACKGROUNDS = {"christmas": bg_christmas, "newyear": bg_newyear, "nightmarket": bg_nightmarket, "hotspring": bg_hotspring, "snow": bg_snow, "beach": bg_beach}
 
 
 def save(img, path, force):

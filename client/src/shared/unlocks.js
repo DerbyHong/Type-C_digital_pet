@@ -35,5 +35,8 @@
     if (!pet || !pet.hatched) return UNLOCKS[0];
     return UNLOCKS.find((u) => u.level > pet.level) || null;
   }
-  return { UNLOCKS, unlocked, newUnlocks, nextUnlock };
+  // 節慶寵物身上本來就畫了裝飾（鈴鐺、項圈、角），不戴帽子和圍巾
+  const NO_ACCESSORIES = ["nian", "reindeer"];
+  const wearsAccessories = (species) => !NO_ACCESSORIES.includes(species);
+  return { UNLOCKS, wearsAccessories, unlocked, newUnlocks, nextUnlock };
 });

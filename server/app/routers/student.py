@@ -298,6 +298,7 @@ def get_shop(user: User = Depends(ready_user), db: Session = Depends(get_db)):
 
 class BuyIn(BaseModel):
     item_id: str = Field(max_length=30)
+    price: int | None = None  # 學生在畫面上看到的價格（特價剛結束時，不會用沒看過的價格扣錢）
 
 
 @router.post("/shop/buy")
@@ -306,7 +307,7 @@ def shop_buy(body: BuyIn, user: User = Depends(ready_user), db: Session = Depend
     if not user.pet:
         raise HTTPException(400, "請先選一隻寵物")
     try:
-        item = shop.buy(db, user, body.item_id, SPECIES)
+        item = shop.buy(db, user, body.item_id, SPECIES, body.price)
     except shop.ShopError as e:
         raise HTTPException(400, str(e))
     db.commit()
